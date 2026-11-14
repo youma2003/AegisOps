@@ -13,8 +13,13 @@ for spec in \
 do
   topic=$(echo "$spec" | cut -d: -f1)
   partitions=$(echo "$spec" | cut -d: -f2)
-  /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
-    --topic "$topic" --partitions "$partitions" --replication-factor 1
+  # The topic and its dead-letter topic (<topic>.dlq, used after 3 failures).
+  # The DLQ needs the SAME partition count: Spring's DeadLetterPublishingRecoverer writes a failed
+  # record to the same partition number it came from.
+  for t in "$topic" "$topic.dlq"; do
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
+      --topic "$t" --partitions "$partitions" --replication-factor 1
+  done
 done
 
 /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list

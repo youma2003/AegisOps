@@ -49,6 +49,19 @@ jobs:
       - run: go vet ./...
       - run: go test -race -cover ./...
 
+  foundation:
+    name: java (pyramid foundation: core-infra + module infra)
+    needs: contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: ./mvnw -B -ntp -pl core,modules -amd verify
+
   java:
     name: java (${{ matrix.module }})
     needs: contracts

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Root (aggregator) POM: builds every Java module from the repo root.
+  Root POM: builds every Java module from the repo root.
     ./mvnw verify                              -> all modules
     ./mvnw -pl telemetry-service -am verify    -> one module
-  Each module keeps its own parent (Spring Boot or Quarkus).
+  The old services keep their own parent (Spring Boot or Quarkus).
+  The Pyramid sub-projects (core/, modules/) inherit from this POM: Java 21, JUnit, plugin versions.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -17,9 +18,52 @@
 
     <modules>
         <module>aegis-proto</module>        <!-- shared: Java gRPC stubs from proto/ -->
-        <module>telemetry-service</module>  <!-- M1 -->
-        <module>shield-service</module>     <!-- M2 -->
+        <module>core</module>               <!-- shared foundation (Pyramid) -->
+        <module>modules</module>            <!-- the 3 pyramids: telemetry (M1), shield (M2), commander (M3) -->
+        <module>telemetry-service</module>  <!-- M1, to be moved into modules/ + apps/ -->
+        <module>shield-service</module>     <!-- M2, to be moved into modules/ + apps/ -->
         <module>shield-engine</module>      <!-- M2 -->
-        <module>commander-service</module>  <!-- M3 -->
+        <module>commander-service</module>  <!-- M3, to be moved into modules/ + apps/ -->
     </modules>
+
+    <properties>
+        <java.version>21</java.version>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <junit.version>6.0.3</junit.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.aegisops</groupId>
+                <artifactId>core-infra</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.15.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.6</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
 </project>
