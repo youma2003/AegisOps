@@ -1,4 +1,4 @@
-# CI pipeline (section 12): contracts first, then Go + the 4 Java modules in parallel.
+# CI pipeline (section 12): contracts first, then Go, the pyramid foundation, the apps and the Java modules in parallel.
 # The "images" and "e2e" jobs are added in W12 once the Dockerfiles exist (M1).
 name: CI
 
@@ -50,7 +50,7 @@ jobs:
       - run: go test -race -cover ./...
 
   foundation:
-    name: java (pyramid foundation: core-infra + module infra)
+    name: "java (pyramid foundation: core-infra + module infra)"
     needs: contracts
     runs-on: ubuntu-latest
     steps:
@@ -62,6 +62,30 @@ jobs:
           cache: maven
       - run: ./mvnw -B -ntp -pl core,modules -amd verify
 
+  # apps/ is not in the root reactor yet (shield-app and commander-app don't exist),
+  # so each app is built with -f after installing what it depends on.
+  # Once all 3 apps exist: add apps to the root pom and move them into the "java" matrix.
+  apps:
+    name: java (apps/${{ matrix.app }})
+    needs: contracts
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [telemetry-app]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Install root POM + pyramid foundation into the local Maven repo
+        run: |
+          ./mvnw -B -ntp -N install
+          ./mvnw -B -ntp -pl core,modules -amd -DskipTests install
+      - run: ./mvnw -B -ntp -f apps/${{ matrix.app }}/pom.xml verify
+
   java:
     name: java (${{ matrix.module }})
     needs: contracts
@@ -69,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [telemetry-service, shield-service, shield-engine, commander-service]
+        module: [shield-service, shield-engine, commander-service]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
