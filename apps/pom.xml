@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Assembly layer: each app is a thin Spring Boot launcher (main class + config)
+  that picks which pyramid sub-projects from modules/ go into it.
+  Same module code -> 3 microservices now, or 1 monolith later.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>aegisops</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>aegisops-apps</artifactId>
+    <packaging>pom</packaging>
+    <name>apps (assembly layer)</name>
+
+    <modules>
+        <module>telemetry-app</module>  <!-- M1 -->
+        <module>shield-app</module>     <!-- M2 -->
+        <module>commander-app</module>  <!-- M3 -->
+    </modules>
+    <!-- Reserved slot, added when needed: aegisops-monolith (W9–W12 bonus) -->
+
+    <properties>
+        <spring-boot.version>4.1.2</spring-boot.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- All Spring Boot versions, without making Spring Boot our Maven parent -->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Repackages each app into a runnable fat jar (the starter parent did this for us before) -->
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                    <version>${spring-boot.version}</version>
+                    <executions>
+                        <execution>
+                            <goals>
+                                <goal>repackage</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>
