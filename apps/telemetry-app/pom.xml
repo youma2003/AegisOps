@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  telemetry-app (M1): the runnable Spring Boot app for the telemetry pyramid.
+  Holds no business code: only main(), config, and the list of pyramid pieces it assembles.
+  Tech starters (JPA, Kafka, security...) come in through the layers that use them, not here.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>aegisops-apps</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>telemetry-app</artifactId>
+    <packaging>jar</packaging>
+    <name>telemetry-app</name>
+
+    <dependencies>
+        <!-- Pyramid pieces assembled into this app; grows each week -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-infra</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- W2–W4: telemetry-ws-rest, telemetry-service-impl, telemetry-dal-jpa -->
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Version + repackage goal come from apps/pom.xml pluginManagement -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
