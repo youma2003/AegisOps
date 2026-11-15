@@ -6,7 +6,7 @@ Summary of section 5 of `AegisOps-Contracts-and-Plan.pdf`. Changing a rule here 
 
 | Folder | Owner |
 |---|---|
-| `telemetry-service/`, `aegis-probe/`, `deploy/`, `.github/` | M1 (Spring + Go, CI/CD) |
+| `modules/telemetry/`, `apps/telemetry-app/`, `aegis-probe/`, `deploy/`, `.github/` | M1 (Spring + Go, CI/CD) |
 | `shield-service/`, `shield-engine/`, `deploy/initdb/` | M2 (Spring + Quarkus, Auth/JWT + DB) |
 | `commander-service/`, `deploy/grafana/`, `docs/` | M3 (Spring + LangChain4j, observability + docs) |
 | `proto/`, `events/`, `aegis-proto/` | **all three** — PR approved by everyone |
@@ -68,7 +68,7 @@ Scopes: `probe`, `telemetry`, `shield`, `engine`, `commander`, `proto`, `events`
 
 | Unit | Ports |
 |---|---|
-| telemetry-service | HTTP 8081 · gRPC 9191 |
+| telemetry-app | HTTP 8081 · gRPC 9191 |
 | shield-service | HTTP 8082 · gRPC 9192 |
 | shield-engine | HTTP + gRPC 8083 |
 | commander-service | HTTP 8084 |

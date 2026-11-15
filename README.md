@@ -83,8 +83,9 @@ AegisOps/
 │   │   └── shield-infra/
 │   └── commander/             M3 — incidents, remediation saga, AI decisions, post-mortems
 │       └── commander-infra/
-├── telemetry-service/         ┐
-├── shield-service/            ├ Spring Boot apps, being moved into modules/ + apps/
+├── apps/                      assembly layer: thin Spring Boot launchers that pick pyramid pieces
+│   └── telemetry-app/         M1 — runs the telemetry pyramid (shield-app, commander-app to come)
+├── shield-service/            ┐ Spring Boot apps, being moved into modules/ + apps/
 ├── commander-service/         ┘
 ├── shield-engine/             Quarkus detection engine (M2)
 ├── aegis-probe/               Go fleet simulator + chaos injector (M1)
@@ -149,7 +150,8 @@ cp .env.example .env      # then replace the CHANGE_ME values
 ```bash
 ./mvnw verify                                   # everything
 ./mvnw -pl core,modules -amd verify             # the Pyramid foundation only
-./mvnw -pl telemetry-service -am verify         # one service
+./mvnw -pl shield-service -am verify            # one service
+./mvnw -f apps/telemetry-app/pom.xml verify     # one app (needs core + modules installed: see ci.yml "apps" job)
 ```
 
 ```bash
@@ -163,7 +165,7 @@ On Windows, use `mvnw.cmd` instead of `./mvnw`.
 
 | Unit | Ports |
 |---|---|
-| telemetry-service | HTTP 8081 · gRPC 9191 |
+| telemetry-app | HTTP 8081 · gRPC 9191 |
 | shield-service | HTTP 8082 · gRPC 9192 |
 | shield-engine | HTTP + gRPC 8083 |
 | commander-service | HTTP 8084 |
