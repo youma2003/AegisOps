@@ -8,7 +8,7 @@ Summary of section 5 of `AegisOps-Contracts-and-Plan.pdf`. Changing a rule here 
 |---|---|
 | `modules/telemetry/`, `apps/telemetry-app/`, `aegis-probe/`, `deploy/`, `.github/` | M1 (Spring + Go, CI/CD) |
 | `shield-service/`, `shield-engine/`, `deploy/initdb/` | M2 (Spring + Quarkus, Auth/JWT + DB) |
-| `commander-service/`, `deploy/grafana/`, `docs/` | M3 (Spring + LangChain4j, observability + docs) |
+| `modules/commander/`, `apps/commander-app/`, `deploy/grafana/`, `docs/` | M3 (Spring + LangChain4j, observability + docs) |
 | `proto/`, `events/`, `aegis-proto/` | **all three** — PR approved by everyone |
 
 ## Branches and Git workflow
@@ -71,7 +71,7 @@ Scopes: `probe`, `telemetry`, `shield`, `engine`, `commander`, `proto`, `events`
 | telemetry-app | HTTP 8081 · gRPC 9191 |
 | shield-service | HTTP 8082 · gRPC 9192 |
 | shield-engine | HTTP + gRPC 8083 |
-| commander-service | HTTP 8084 |
+| commander-app | HTTP 8084 |
 | aegis-probe | gRPC 50051 · HTTP 2112 |
 | postgres · kafka · ollama | 5432 · 9092 (host: 9094) · 11434 |
 | prometheus · grafana · nginx | 9090 · 3000 · 80 |
