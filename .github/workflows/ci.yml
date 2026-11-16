@@ -53,8 +53,10 @@ jobs:
       - run: go vet ./...
       - run: go test -race -cover ./...
 
+  # core + modules -amd also builds apps/ (they depend on the modules), so the 3 apps and their
+  # smoke tests run here too.
   foundation:
-    name: "java (pyramid foundation: core-infra + module infra)"
+    name: "java (pyramid: core + modules + apps)"
     needs: contracts
     runs-on: ubuntu-latest
     steps:
@@ -65,30 +67,6 @@ jobs:
           java-version: "21"
           cache: maven
       - run: ./mvnw -B -ntp -pl core,modules -amd verify
-
-  # apps/ is not in the root reactor yet,
-  # so each app is built with -f after installing what it depends on.
-  # Once all 3 apps exist: add apps to the root pom and move them into the "java" matrix.
-  apps:
-    name: java (apps/${{ matrix.app }})
-    needs: contracts
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [telemetry-app, shield-app, commander-app]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: maven
-      - name: Install root POM + pyramid foundation into the local Maven repo
-        run: |
-          ./mvnw -B -ntp -N install
-          ./mvnw -B -ntp -pl core,modules -amd -DskipTests install
-      - run: ./mvnw -B -ntp -f apps/${{ matrix.app }}/pom.xml verify
 
   java:
     name: java (${{ matrix.module }})

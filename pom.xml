@@ -3,7 +3,7 @@
   Root POM: builds every Java module from the repo root.
     ./mvnw verify                              -> all modules
     ./mvnw -pl shield-engine -am verify        -> one module
-    ./mvnw -f apps/telemetry-app/pom.xml verify -> one app (apps/ joins this reactor once all 3 apps exist)
+    ./mvnw -pl apps/shield-app -am verify      -> one app, with the pyramid pieces it uses
   The old services keep their own parent (Spring Boot or Quarkus).
   The Pyramid sub-projects (core/, modules/) and apps/ inherit from this POM: Java 21, JUnit,
   Spring Boot versions (BOM), plugin versions.
@@ -22,7 +22,7 @@
         <module>aegis-proto</module>        <!-- shared: Java gRPC stubs from proto/ -->
         <module>core</module>               <!-- shared foundation (Pyramid) -->
         <module>modules</module>            <!-- the 3 pyramids: telemetry (M1), shield (M2), commander (M3) -->
-        <!-- apps/ (assembly layer): all 3 apps exist, joins this reactor in the next commit -->
+        <module>apps</module>               <!-- assembly layer: telemetry-app, shield-app, commander-app -->
         <module>shield-engine</module>      <!-- M2 -->
     </modules>
 

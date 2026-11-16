@@ -149,11 +149,9 @@ cp .env.example .env      # then replace the CHANGE_ME values
 
 ```bash
 ./mvnw verify                                   # everything
-./mvnw -pl core,modules -amd verify             # the Pyramid foundation only
+./mvnw -pl core,modules -amd verify             # the Pyramid: core + modules + the 3 apps
 ./mvnw -pl shield-engine -am verify             # one service
-./mvnw -f apps/telemetry-app/pom.xml verify     # one app (needs core + modules installed: see ci.yml "apps" job)
-./mvnw -f apps/shield-app/pom.xml verify        # same for shield-app
-./mvnw -f apps/commander-app/pom.xml verify     # same for commander-app
+./mvnw -pl apps/shield-app -am verify           # one app (telemetry-app, shield-app, commander-app)
 ```
 
 ```bash
