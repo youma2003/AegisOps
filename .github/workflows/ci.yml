@@ -11,6 +11,10 @@ jobs:
   contracts:
     name: contracts (buf lint + breaking)
     runs-on: ubuntu-latest
+    # buf-action posts a lint/breaking summary comment on PRs, which needs write access to pull requests.
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
