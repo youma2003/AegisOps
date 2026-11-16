@@ -5,7 +5,8 @@
     ./mvnw -pl shield-service -am verify       -> one module
     ./mvnw -f apps/telemetry-app/pom.xml verify -> one app (apps/ joins this reactor once all 3 apps exist)
   The old services keep their own parent (Spring Boot or Quarkus).
-  The Pyramid sub-projects (core/, modules/) inherit from this POM: Java 21, JUnit, plugin versions.
+  The Pyramid sub-projects (core/, modules/) and apps/ inherit from this POM: Java 21, JUnit,
+  Spring Boot versions (BOM), plugin versions.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -33,6 +34,8 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <junit.version>6.0.3</junit.version>
+        <!-- When upgrading: also change the parent version in aegis-proto/pom.xml (it has its own Spring Boot parent) -->
+        <spring-boot.version>4.1.2</spring-boot.version>
     </properties>
 
     <dependencyManagement>
@@ -42,10 +45,22 @@
                 <artifactId>core-infra</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <!-- Order matters: when two imported BOMs manage the same library, the FIRST one wins.
+                 junit-bom stays first so our tests keep junit.version, not the one Spring Boot picks. -->
             <dependency>
                 <groupId>org.junit</groupId>
                 <artifactId>junit-bom</artifactId>
                 <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- All Spring Boot versions (JPA, Flyway, Kafka, Security, gRPC, Testcontainers...), without making
+                 Spring Boot our Maven parent. Only sets versions: it adds no library to anyone, so core-infra and
+                 *-infra stay Spring-free. Lives here (not in apps/) so the pyramid layers in modules/ get it too. -->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
