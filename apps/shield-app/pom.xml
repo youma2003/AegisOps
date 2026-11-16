@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  shield-app (M2): the runnable Spring Boot app for the shield pyramid.
+  Holds no business code: only main(), config, and the list of pyramid pieces it assembles.
+  Tech starters (JPA, Kafka, security...) come in through the layers that use them, not here.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>aegisops-apps</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>shield-app</artifactId>
+    <packaging>jar</packaging>
+    <name>shield-app</name>
+
+    <dependencies>
+        <!-- Pyramid pieces assembled into this app; grows each week -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-infra</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Next: shield-ws-rest, shield-service-impl, shield-dal-jpa -->
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Version + repackage goal come from apps/pom.xml pluginManagement -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
