@@ -66,7 +66,7 @@ jobs:
           cache: maven
       - run: ./mvnw -B -ntp -pl core,modules -amd verify
 
-  # apps/ is not in the root reactor yet (commander-app doesn't exist),
+  # apps/ is not in the root reactor yet,
   # so each app is built with -f after installing what it depends on.
   # Once all 3 apps exist: add apps to the root pom and move them into the "java" matrix.
   apps:
@@ -76,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [telemetry-app, shield-app]
+        app: [telemetry-app, shield-app, commander-app]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [shield-engine, commander-service]
+        module: [shield-engine]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

@@ -22,10 +22,8 @@
         <module>aegis-proto</module>        <!-- shared: Java gRPC stubs from proto/ -->
         <module>core</module>               <!-- shared foundation (Pyramid) -->
         <module>modules</module>            <!-- the 3 pyramids: telemetry (M1), shield (M2), commander (M3) -->
-        <!-- apps/ (assembly layer) is added here once commander-app exists;
-             until then build each app with: ./mvnw -f apps/<app>/pom.xml verify -->
+        <!-- apps/ (assembly layer): all 3 apps exist, joins this reactor in the next commit -->
         <module>shield-engine</module>      <!-- M2 -->
-        <module>commander-service</module>  <!-- M3, to be moved into modules/ + apps/ -->
     </modules>
 
     <properties>

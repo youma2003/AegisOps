@@ -84,9 +84,9 @@ AegisOps/
 │   └── commander/             M3 — incidents, remediation saga, AI decisions, post-mortems
 │       └── commander-infra/
 ├── apps/                      assembly layer: thin Spring Boot launchers that pick pyramid pieces
-│   ├── telemetry-app/         M1 — runs the telemetry pyramid (commander-app to come)
-│   └── shield-app/            M2 — runs the shield pyramid
-├── commander-service/         Spring Boot app, being moved into modules/ + apps/ (M3)
+│   ├── telemetry-app/         M1 — runs the telemetry pyramid
+│   ├── shield-app/            M2 — runs the shield pyramid
+│   └── commander-app/         M3 — runs the commander pyramid
 ├── shield-engine/             Quarkus detection engine (M2)
 ├── aegis-probe/               Go fleet simulator + chaos injector (M1)
 ├── aegis-proto/               Java gRPC stubs generated from proto/
@@ -153,6 +153,7 @@ cp .env.example .env      # then replace the CHANGE_ME values
 ./mvnw -pl shield-engine -am verify             # one service
 ./mvnw -f apps/telemetry-app/pom.xml verify     # one app (needs core + modules installed: see ci.yml "apps" job)
 ./mvnw -f apps/shield-app/pom.xml verify        # same for shield-app
+./mvnw -f apps/commander-app/pom.xml verify     # same for commander-app
 ```
 
 ```bash
@@ -169,7 +170,7 @@ On Windows, use `mvnw.cmd` instead of `./mvnw`.
 | telemetry-app | HTTP 8081 · gRPC 9191 |
 | shield-app | HTTP 8082 · gRPC 9192 |
 | shield-engine | HTTP + gRPC 8083 |
-| commander-service | HTTP 8084 |
+| commander-app | HTTP 8084 |
 | aegis-probe | gRPC 50051 · HTTP 2112 |
 | PostgreSQL · Kafka · Ollama | 5432 · 9092 (host 9094) · 11434 |
 
