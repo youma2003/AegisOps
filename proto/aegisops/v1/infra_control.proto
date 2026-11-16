@@ -1,4 +1,4 @@
-// Server: telemetry-service (M1). Client: commander-service (M3, AI tools).
+// Server: telemetry-app (M1). Client: commander-app (M3, AI tools).
 syntax = "proto3";
 
 package aegisops.v1;

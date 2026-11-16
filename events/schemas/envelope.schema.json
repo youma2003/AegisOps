@@ -48,10 +48,10 @@
       "type": "string",
       "enum": [
         "aegis-probe",
-        "telemetry-service",
-        "shield-service",
+        "telemetry-app",
+        "shield-app",
         "shield-engine",
-        "commander-service"
+        "commander-app"
       ]
     },
     "payload": {

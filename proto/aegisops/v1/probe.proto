@@ -1,4 +1,4 @@
-// Server: aegis-probe (M1, Go). Client: telemetry-service (M1).
+// Server: aegis-probe (M1, Go). Client: telemetry-app (M1).
 syntax = "proto3";
 
 package aegisops.v1;

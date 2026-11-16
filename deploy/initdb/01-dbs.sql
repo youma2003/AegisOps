@@ -3,6 +3,6 @@ CREATE DATABASE telemetry_db;   -- M1
 CREATE DATABASE shield_db;      -- M2
 CREATE DATABASE commander_db;   -- M3
 
--- commander-service stores runbook embeddings with pgvector
+-- commander-app stores runbook embeddings with pgvector
 \c commander_db
 CREATE EXTENSION IF NOT EXISTS vector;

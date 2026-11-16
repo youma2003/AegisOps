@@ -1,4 +1,4 @@
-// Server: shield-service (M2). Client: commander-service (M3, AI tools).
+// Server: shield-app (M2). Client: commander-app (M3, AI tools).
 syntax = "proto3";
 
 package aegisops.v1;

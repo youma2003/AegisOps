@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aegisops.io/events/remediation-completed.schema.json",
   "title": "AutoRemediationCompletedEvent",
-  "description": "Topic aegis.remediation.completed. Producer commander-service.",
+  "description": "Topic aegis.remediation.completed. Producer commander-app.",
   "type": "object",
   "required": [
     "incidentId",

@@ -1,4 +1,4 @@
-// Server: shield-engine (M2, Quarkus). Client: shield-service (M2).
+// Server: shield-engine (M2, Quarkus). Client: shield-app (M2).
 syntax = "proto3";
 
 package aegisops.v1;
@@ -10,7 +10,7 @@ option go_package = "github.com/youma2003/AegisOps/aegis-probe/gen/aegisops/v1;a
 import "aegisops/v1/common.proto";
 
 service ShieldEngineService {
-  rpc SyncRules(RuleSet) returns (ActionResult); // called when rules change in shield-service
+  rpc SyncRules(RuleSet) returns (ActionResult); // called when rules change in shield-app
   rpc SyncBlocklist(Blocklist) returns (ActionResult);
   rpc GetEngineStats(Empty) returns (EngineStats);
 }
