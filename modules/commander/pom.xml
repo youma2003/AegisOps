@@ -15,7 +15,8 @@
 
     <modules>
         <module>commander-infra</module>
+        <module>commander-service-api</module>   <!-- the facade: the only way into the module -->
     </modules>
     <!-- Reserved slots, added when needed: commander-dal-api, commander-dal-jpa, commander-dal-grpc, commander-dal-messaging,
-         commander-service-api, commander-service-impl, commander-service-grpc-cli, commander-ws-rest, commander-ws-grpc, commander-ws-kafka -->
+         commander-service-impl, commander-service-grpc-cli, commander-ws-rest, commander-ws-grpc, commander-ws-kafka -->
 </project>
