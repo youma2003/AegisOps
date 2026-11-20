@@ -9,7 +9,10 @@ Summary of section 5 of `AegisOps-Contracts-and-Plan.pdf`. Changing a rule here 
 | `modules/telemetry/`, `apps/telemetry-app/`, `aegis-probe/`, `deploy/`, `.github/` | M1 (Spring + Go, CI/CD) |
 | `shield-service/`, `shield-engine/`, `deploy/initdb/` | M2 (Spring + Quarkus, Auth/JWT + DB) |
 | `modules/commander/`, `apps/commander-app/`, `deploy/grafana/`, `docs/` | M3 (Spring + LangChain4j, observability + docs) |
-| `proto/`, `events/`, `aegis-proto/` | **all three** — PR approved by everyone |
+| `modules/telemetry/` | M1 |
+| `modules/shield/` | M2 |
+| `modules/commander/` | M3 |
+| `proto/`, `events/`, `aegis-proto/`, `core/`, the 3 `*-service-api` facades | **all three** — PR approved by everyone |
 
 ## Branches and Git workflow
 
@@ -30,10 +33,12 @@ Scopes: `probe`, `telemetry`, `shield`, `engine`, `commander`, `proto`, `events`
 
 ## Java
 
-- Packages: `io.aegisops.telemetry`, `io.aegisops.shield`, `io.aegisops.commander`, `io.aegisops.engine`;
+- Packages: `io.aegisops.<module>.<layer>`, e.g. `io.aegisops.telemetry.infra`, `io.aegisops.shield.infra`;
+  shared: `io.aegisops.core.infra`; Quarkus engine: `io.aegisops.engine`;
   generated gRPC: `io.aegisops.proto.v1` (module `aegis-proto`).
-- Layers in every Spring service: `api/` (controllers + DTOs) · `service/` · `repository/` · `domain/` (entities) ·
-  `grpc/` · `messaging/` (Kafka) · `config/`.
+- Layers follow the Pyramid architecture: one Maven sub-project per layer
+  (`infra` → `dal-*` → `service-api` / `service-impl` → `ws-*`). See [architecture.md](architecture.md).
+  The old `*-service/` folders are being moved into `modules/` and `apps/` (W1).
 - Constructor injection only.
 
 ## REST
