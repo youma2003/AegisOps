@@ -100,6 +100,22 @@ Suggested dates, with W1 starting Monday 2026-11-16. **Adjust to your academic c
 Chaos tests in CI, ≥ 70 % coverage, README + install guide, `NicheIntegration-M<n>.md` (one each), individual report
 (5–8 pages), complete weekly logs, backup demo video (W15), 2 full rehearsals of the 15-min talk + Q&A.
 
+### M2 — revised order for W2–W4 (2026-11-20)
+
+Same scope as above, built **vertically** (one feature through every tier, then the next) instead of tier by tier,
+so something works end to end within days and the pattern is learned once.
+
+| # | Slice | Contents | Done when |
+|---|---|---|---|
+| A | Model fixes ✅ | `BlockedIp.serverId` (null = every server), `AnomalyRecord.resolvedAt` (null = active), idempotency of `blockIp`/`unblockIp` via table `processed_request` | build + tests green |
+| B | **Rules** | Flyway `V1` `threshold_rule` → `shield-dal-api` + `shield-dal-jpa` → rule service in `shield-service-impl` → `GET/POST/PUT/DELETE /api/v1/rules` in `shield-ws-rest` | test against a real PostgreSQL (Testcontainers) |
+| C | **Security** (W1 cross-cutting duty, needed by M1 and M3 before W4) | `core-ws`: JWT filter + security config + `TraceIdFilter`, problem+json handler; `app_user` + `POST /api/v1/auth/login` | the 3 apps can reuse it; 401/403 tested |
+| D | **Blocklist, audit, anomalies** | same pattern as B; every change writes an audit line; `RateLimitFilter` | W4 milestone: secured REST |
+| ∥ | **shield-engine** | Quarkus Kafka consumer printing `aegis.telemetry.metrics` | runs next to docker compose |
+
+Open point for the team: `ShieldModule` (PR #3) was merged before M1 and M3 reviewed it; review it now, while
+changing it costs nothing.
+
 ## 4. Risks specific to the new architecture
 
 | Risk | Mitigation |
