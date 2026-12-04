@@ -3,7 +3,6 @@ package io.aegisops.telemetry.dal.jpa;
 import io.aegisops.telemetry.dal.ServerRepository;
 import io.aegisops.telemetry.infra.Server;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -12,9 +11,9 @@ import java.util.UUID;
 /**
  * {@link ServerRepository} backed by PostgreSQL through Spring Data JPA.
  * Converts between {@link ServerEntity} and the domain {@link Server}; nothing JPA leaks out.
+ * No transactions here: the boundary belongs to ServerCrudService.      
  */
 @Repository
-@Transactional(readOnly = true)
 class JpaServerRepository implements ServerRepository {
 
     private final ServerJpaRepository jpa;
@@ -44,7 +43,6 @@ class JpaServerRepository implements ServerRepository {
     }
 
     @Override
-    @Transactional
     public Server save(Server server) {
         ServerEntity entity = jpa.findById(server.id())
                 .map(existing -> {
@@ -56,7 +54,6 @@ class JpaServerRepository implements ServerRepository {
     }
 
     @Override
-    @Transactional
     public void deleteById(UUID id) {
         jpa.deleteById(id);
     }
