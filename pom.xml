@@ -44,6 +44,11 @@
                 <artifactId>core-infra</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>io.aegisops</groupId>
+                <artifactId>core-ws</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <!-- Order matters: when two imported BOMs manage the same library, the FIRST one wins.
                  junit-bom stays first so our tests keep junit.version, not the one Spring Boot picks. -->
             <dependency>

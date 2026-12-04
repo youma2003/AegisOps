@@ -1,5 +1,7 @@
 package io.aegisops.shield.service.impl;
 
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.dal.api.AnomalyRecordRepository;
 import io.aegisops.shield.dal.api.AppUserRepository;
 import io.aegisops.shield.dal.api.AuditEntryRepository;
@@ -126,6 +128,12 @@ final class InMemory {
             rows.remove(id);
         }
 
+        public List<BlockedIp> findExpired(Instant now) {
+            return rows.values().stream().filter(b -> !b.isActive(now))
+                    .sorted(Comparator.comparing(BlockedIp::expiresAt)).toList();
+        }
+
+        @Override
         public int deleteExpired(Instant now) {
             List<UUID> expired = rows.values().stream().filter(b -> !b.isActive(now)).map(BlockedIp::id).toList();
             expired.forEach(rows::remove);
@@ -163,6 +171,15 @@ final class InMemory {
             return (int) rows.values().stream()
                     .filter(a -> !a.detectedAt().isBefore(since) && a.suspectIps().contains(ip)).count();
         }
+
+        @Override
+        public PageResult<AnomalyRecord> search(String serverKey, Instant from, PageQuery page) {
+            List<AnomalyRecord> all = rows.values().stream()
+                    .filter(a -> serverKey == null || a.serverKey().equals(serverKey))
+                    .filter(a -> from == null || !a.detectedAt().isBefore(from))
+                    .sorted(Comparator.comparing(AnomalyRecord::detectedAt).reversed()).toList();
+            return PageResult.of(all.stream().skip(page.offset()).limit(page.size()).toList(), page, all.size());
+        }
     }
 
     static final class Audit implements AuditEntryRepository {
@@ -175,6 +192,15 @@ final class InMemory {
 
         public List<AuditEntry> findLatest(int limit) {
             return rows.stream().sorted(Comparator.comparing(AuditEntry::at).reversed()).limit(limit).toList();
+        }
+
+        @Override
+        public PageResult<AuditEntry> search(String actor, String action, PageQuery page) {
+            List<AuditEntry> all = rows.stream()
+                    .filter(e -> actor == null || e.actor().equals(actor))
+                    .filter(e -> action == null || e.action().equals(action))
+                    .sorted(Comparator.comparing(AuditEntry::at).reversed()).toList();
+            return PageResult.of(all.stream().skip(page.offset()).limit(page.size()).toList(), page, all.size());
         }
 
         List<String> actions() {

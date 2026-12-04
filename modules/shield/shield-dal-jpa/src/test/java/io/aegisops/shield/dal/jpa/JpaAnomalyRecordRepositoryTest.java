@@ -1,5 +1,6 @@
 package io.aegisops.shield.dal.jpa;
 
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.core.infra.AnomalyType;
 import io.aegisops.core.infra.Severity;
 import io.aegisops.shield.infra.AnomalyRecord;
@@ -94,6 +95,26 @@ class JpaAnomalyRecordRepositoryTest extends PostgresJpaTest {
         assertThat(repository.countBySuspectIpSince(ip, T0.plusSeconds(50))).isEqualTo(2);
         assertThat(repository.countBySuspectIpSince(ip, T0)).isEqualTo(3);
         assertThat(repository.countBySuspectIpSince("192.0.2.1", T0)).isZero();
+    }
+
+    @Test
+    void search_byServerAndFrom_includesResolved_pagesNewestFirst() {
+        AnomalyRecord old = repository.save(detected("an-1", "web-01", T0, "203.0.113.7"));
+        AnomalyRecord closed = repository.save(
+                detected("an-2", "web-01", T0.plusSeconds(60)).resolve(T0.plusSeconds(90)));
+        AnomalyRecord recent = repository.save(detected("an-3", "web-01", T0.plusSeconds(120)));
+        AnomalyRecord other = repository.save(detected("an-4", "db-01", T0.plusSeconds(30)));
+        flushAndClear();
+
+        assertThat(repository.search("web-01", null, PageQuery.first(10)).items())
+                .containsExactly(recent, closed, old);
+        assertThat(repository.search("web-01", T0.plusSeconds(60), PageQuery.first(10)).items())
+                .containsExactly(recent, closed);
+        assertThat(repository.search(null, null, PageQuery.first(10)).items())
+                .containsExactly(recent, closed, other, old);
+        assertThat(repository.search(null, null, new PageQuery(1, 2)).items()).containsExactly(other, old);
+        assertThat(repository.search("web-01", null, PageQuery.first(10)).items().get(2).suspectIps())
+                .containsExactly("203.0.113.7");
     }
 
     private static AnomalyRecord detected(String anomalyId, String serverKey, Instant at, String... suspectIps) {

@@ -53,7 +53,8 @@ final class ShieldFixture {
     final ProcessedRequestCrudService processedCrud = new ProcessedRequestCrudService(processedRows);
 
     final EngineSyncService engine = new EngineSyncService(ruleCrud, blockCrud, engineGateway, clock);
-    final RuleService rules = new RuleService(ruleCrud, audit, engine);
+    final RuleCache ruleCache = new RuleCache(ruleCrud, clock, java.time.Duration.ofSeconds(30));
+    final RuleService rules = new RuleService(ruleCrud, audit, engine, ruleCache);
     final AnomalyService anomalies = new AnomalyService(anomalyCrud, audit);
     final BlocklistService blocklist =
             new BlocklistService(blockCrud, anomalyCrud, processedCrud, audit, engine, events, clock);
@@ -61,5 +62,5 @@ final class ShieldFixture {
             new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))), jwtProperties, clock);
     final AuthService auth = new AuthService(userCrud, passwords, tokens, audit);
 
-    final ShieldModuleImpl shield = new ShieldModuleImpl(blocklist, anomalies, rules, auth, audit);
+    final ShieldModuleImpl shield = new ShieldModuleImpl(blocklist, anomalies, rules, auth, audit, engine);
 }

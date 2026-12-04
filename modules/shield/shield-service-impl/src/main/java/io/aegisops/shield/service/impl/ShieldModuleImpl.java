@@ -1,17 +1,23 @@
 package io.aegisops.shield.service.impl;
 
+import io.aegisops.shield.infra.EngineStats;
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.infra.AnomalyRecord;
 import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockedIp;
 import io.aegisops.shield.infra.IpReputation;
 import io.aegisops.shield.infra.ThresholdRule;
+import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
 import io.aegisops.shield.service.api.AuthToken;
 import io.aegisops.shield.service.api.RuleRequest;
 import io.aegisops.shield.service.api.ShieldModule;
 import io.aegisops.shield.service.impl.crud.AuditEntryCrudService;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -26,9 +32,11 @@ public class ShieldModuleImpl implements ShieldModule {
     private final RuleService rules;
     private final AuthService auth;
     private final AuditEntryCrudService audit;
+    private final EngineSyncService engine;
 
     public ShieldModuleImpl(BlocklistService blocklist, AnomalyService anomalies, RuleService rules, AuthService auth,
-                            AuditEntryCrudService audit) {
+                            AuditEntryCrudService audit, EngineSyncService engine) {
+        this.engine = engine;
         this.blocklist = blocklist;
         this.anomalies = anomalies;
         this.rules = rules;
@@ -57,6 +65,18 @@ public class ShieldModuleImpl implements ShieldModule {
     @Override
     public List<AnomalyRecord> listActiveAnomalies(String serverId) {
         return anomalies.listActive(serverId);
+    }
+
+    // ---- Anomaly history (Kafka) ----
+
+    @Override
+    public AnomalyRecord recordAnomaly(CriticalAnomalyPayload event) {
+        return anomalies.record(event);
+    }
+
+    @Override
+    public Optional<AnomalyRecord> resolveAnomaly(String anomalyId, Instant resolvedAt) {
+        return anomalies.resolve(anomalyId, resolvedAt);
     }
 
     // ---- Login ----
@@ -115,5 +135,20 @@ public class ShieldModuleImpl implements ShieldModule {
     @Override
     public List<AuditEntry> listAuditEntries(int limit) {
         return audit.latest(limit);
+    }
+
+    @Override
+    public PageResult<AuditEntry> searchAuditEntries(String actor, String action, PageQuery page) {
+        return audit.search(actor, action, page);
+    }
+
+    @Override
+    public PageResult<AnomalyRecord> listAnomalies(String serverId, Instant from, PageQuery page) {
+        return anomalies.history(serverId, from, page);
+    }
+
+    @Override
+    public EngineStats getEngineStats() {
+        return engine.stats();
     }
 }

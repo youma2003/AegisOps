@@ -1,5 +1,6 @@
 package io.aegisops.shield.dal.api;
 
+import io.aegisops.shield.infra.EngineStats;
 import io.aegisops.shield.infra.ThresholdRule;
 
 import java.util.Collection;
@@ -27,4 +28,7 @@ public interface ShieldEngineGateway {
      * @param ips     every IP blocked right now, each once
      */
     void syncBlocklist(long version, Collection<String> ips);
+
+    /** GetEngineStats: the engine's own counters. Fails (does not return null) when the engine cannot answer. */
+    EngineStats stats();
 }

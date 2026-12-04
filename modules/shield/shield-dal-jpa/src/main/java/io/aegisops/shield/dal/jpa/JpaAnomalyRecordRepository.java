@@ -1,5 +1,13 @@
 package io.aegisops.shield.dal.jpa;
 
+import java.util.ArrayList;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import jakarta.persistence.criteria.Predicate;
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.dal.api.AnomalyRecordRepository;
 import io.aegisops.shield.infra.AnomalyRecord;
 import org.springframework.stereotype.Repository;
@@ -56,5 +64,24 @@ public class JpaAnomalyRecordRepository implements AnomalyRecordRepository {
     @Transactional(readOnly = true)
     public int countBySuspectIpSince(String ip, Instant since) {
         return Math.toIntExact(jpa.countBySuspectIpSince(ip, since));
+    }
+
+    /** Newest first; the id breaks ties so pages never overlap. Filters that are null are left out. */
+    @Override
+    @Transactional(readOnly = true)
+    public PageResult<AnomalyRecord> search(String serverKey, Instant from, PageQuery page) {
+        Specification<AnomalyRecordEntity> filter = (root, query, cb) -> {
+            List<Predicate> where = new ArrayList<>();
+            if (serverKey != null) {
+                where.add(cb.equal(root.get("serverKey"), serverKey));
+            }
+            if (from != null) {
+                where.add(cb.greaterThanOrEqualTo(root.get("detectedAt"), from));
+            }
+            return cb.and(where.toArray(Predicate[]::new));
+        };
+        Page<AnomalyRecordEntity> found = jpa.findAll(filter, PageRequest.of(page.page(), page.size(),
+                Sort.by(Sort.Direction.DESC, "detectedAt").and(Sort.by(Sort.Direction.DESC, "id"))));
+        return PageResult.of(found.map(AnomalyRecordEntity::toRecord).getContent(), page, found.getTotalElements());
     }
 }

@@ -25,7 +25,45 @@
             <artifactId>shield-infra</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Next: shield-ws-rest, shield-service-impl, shield-dal-jpa -->
+        <!-- Tier 2: services + ShieldModuleImpl (the facade) -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-service-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Tier 3 plugs: PostgreSQL (JPA + Flyway), shield-engine (gRPC), Kafka -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-jpa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-grpc</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-messaging</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Tier 1: REST API (brings core-ws: JWT security, trace id, problem+json) -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-ws-rest</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Tier 1: gRPC ShieldService for the AI (port 9192) and the Kafka listeners -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-ws-grpc</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-ws-kafka</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -39,6 +77,29 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The app test calls the real gRPC server the way commander will -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-service-grpc-cli</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The startup test runs on a real PostgreSQL (Docker must be running) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

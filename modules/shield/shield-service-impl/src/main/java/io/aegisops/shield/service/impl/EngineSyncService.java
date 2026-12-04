@@ -1,5 +1,8 @@
 package io.aegisops.shield.service.impl;
 
+import io.aegisops.shield.infra.EngineStats;
+import io.aegisops.core.infra.error.ErrorType;
+import io.aegisops.core.infra.error.AegisException;
 import io.aegisops.shield.dal.api.ShieldEngineGateway;
 import io.aegisops.shield.infra.BlockedIp;
 import io.aegisops.shield.service.impl.crud.BlockedIpCrudService;
@@ -24,6 +27,10 @@ import java.util.concurrent.atomic.AtomicLong;
 public class EngineSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(EngineSyncService.class);
+
+    /** 503: shield works, but the Quarkus engine cannot be reached right now. */
+    public static final ErrorType ENGINE_UNAVAILABLE =
+            new ErrorType("engine-unavailable", "Detection engine unavailable", 503);
 
     private final ThresholdRuleCrudService rules;
     private final BlockedIpCrudService blocks;
@@ -54,6 +61,20 @@ public class EngineSyncService {
     public void resyncAll() {
         pushRules();
         pushBlocklist();
+    }
+
+    /**
+     * The engine's own counters, asked live.
+     *
+     * @throws AegisException {@link #ENGINE_UNAVAILABLE} (503) when the engine does not answer in time
+     */
+    public EngineStats stats() {
+        try {
+            return engine.stats();
+        } catch (RuntimeException e) {
+            log.warn("GetEngineStats failed: {}", e.toString());
+            throw new AegisException(ENGINE_UNAVAILABLE, "shield-engine did not answer; try again shortly");
+        }
     }
 
     void pushRules() {

@@ -15,4 +15,5 @@
 
     <modules>
         <module>core-infra</module>
+        <module>core-ws</module>
     </modules></project>

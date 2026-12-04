@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -155,7 +156,10 @@ class BlocklistServiceTest {
         assertThat(f.blocklist.purgeExpired()).isEqualTo(1);
         assertThat(f.blockRows.rows).hasSize(1);
         assertThat(f.auditRows.actions()).endsWith(AuditActions.BLOCKS_EXPIRED);
+        assertThat(f.auditRows.last().detailsJson()).contains("198.51.100.1");
+        verify(f.events).ipUnblocked(argThat(p -> p.ip().equals("198.51.100.1")), anyString());
         assertThat(f.blocklist.purgeExpired()).isZero();
+        verify(f.events, times(1)).ipUnblocked(any(), anyString());
     }
 
     // ---- reputation ----

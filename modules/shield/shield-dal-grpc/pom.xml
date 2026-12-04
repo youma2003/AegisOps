@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>shield-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>shield-dal-grpc</artifactId>
+    <packaging>jar</packaging>
+    <name>shield-dal-grpc</name>
+
+    <!-- DAL implementation (a "plug"): ShieldEngineGateway as a gRPC client of the Quarkus shield-engine
+         (ShieldEngineService in proto/aegisops/v1/shield_engine.proto). -->
+    <dependencies>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Generated stubs (io.aegisops.proto.v1) -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>aegis-proto</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- The HTTP/2 transport, with its own copy of Netty so it never clashes with the app's -->
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-netty-shaded</artifactId>
+        </dependency>
+        <!-- @Component, @ConfigurationProperties, logging -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+
+        <!-- Tests: a fake engine served in-process (no network, no Docker) -->
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-inprocess</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
