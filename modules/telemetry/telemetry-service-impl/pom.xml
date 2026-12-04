@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>telemetry-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>telemetry-service-impl</artifactId>
+    <packaging>jar</packaging>
+    <name>telemetry-service-impl</name>
+
+    <!-- TIER 2 (Business): CRUD services (one per repository, transaction boundary), business services,
+         TelemetryModuleImpl. Depends on the facade and the DAL *interfaces* only: never on telemetry-dal-jpa
+         (the app assembles the implementation). -->
+    <dependencies>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-service-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-dal-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- @Service and @Transactional only: no web, no JPA -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+
+        <!-- Unit tests: JUnit 5, AssertJ, Mockito (repositories are mocked; no database here) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
