@@ -27,6 +27,19 @@
             <artifactId>commander-dal-api</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- The saga acts through the OTHER modules' facades only (apex to apex): shield blocks IPs, telemetry
+             isolates / restarts servers and gives the live metrics. In the app, they are provided by the gRPC clients
+             (*-service-grpc-cli); in the tests, by in-memory fakes. -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-service-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-service-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- The LLM extension API only (RemediationPlanner), never a driver: the app picks llm-rules / llm-ollama -->
         <dependency>
             <groupId>io.aegisops</groupId>
