@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aegisops.io/events/firewall-command.schema.json",
   "title": "IpBlockedEvent / IpUnblockedEvent",
-  "description": "Topic aegis.firewall.commands. Producer shield-app.",
+  "description": "Topic aegis.firewall.commands. Producer shield-app. Consumers aegis-probe (drops the traffic of a blocked IP), shield-engine (updates its blocklist).",
   "type": "object",
   "required": [
     "ip",

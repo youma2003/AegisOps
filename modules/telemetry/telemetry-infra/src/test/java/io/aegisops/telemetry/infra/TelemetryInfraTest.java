@@ -66,6 +66,20 @@ class TelemetryInfraTest {
     }
 
     @Test
+    void processedRequestRecognisesTheSameAction() {
+        ProcessedRequest isolated = new ProcessedRequest("inc-77-1", RemediationOperation.ISOLATE, "web-01",
+                true, "web-01 isolated", UUID.randomUUID(), T0);
+        assertTrue(isolated.sameActionAs(RemediationOperation.ISOLATE, "web-01"));
+        assertFalse(isolated.sameActionAs(RemediationOperation.RESTART, "web-01"));
+        assertFalse(isolated.sameActionAs(RemediationOperation.ISOLATE, "db-01"));
+
+        assertThrows(ValidationException.class, () -> new ProcessedRequest(" ", RemediationOperation.ISOLATE,
+                "web-01", true, "ok", UUID.randomUUID(), T0));
+        assertThrows(ValidationException.class, () -> new ProcessedRequest("k".repeat(129),
+                RemediationOperation.ISOLATE, "web-01", true, "ok", UUID.randomUUID(), T0));
+    }
+
+    @Test
     void metricRanges() {
         new MetricSample("web-01", T0, 37.5, 61.2, 84.0, 0.004, 312, ServerStatus.UP);
         assertThrows(ValidationException.class,
