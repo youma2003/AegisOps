@@ -80,6 +80,14 @@ class TelemetryInfraTest {
     }
 
     @Test
+    void probeResultNeedsMessageAndId() {
+        assertFalse(new ProbeResult(false, "unknown server web-99", UUID.randomUUID()).success());
+
+        assertThrows(ValidationException.class, () -> new ProbeResult(true, " ", UUID.randomUUID()));
+        assertThrows(ValidationException.class, () -> new ProbeResult(true, "ok", null));
+    }
+
+    @Test
     void metricRanges() {
         new MetricSample("web-01", T0, 37.5, 61.2, 84.0, 0.004, 312, ServerStatus.UP);
         assertThrows(ValidationException.class,
