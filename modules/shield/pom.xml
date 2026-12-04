@@ -22,7 +22,8 @@
         <module>shield-dal-messaging</module>
         <module>shield-service-impl</module>
         <module>shield-ws-rest</module>
+        <module>shield-ws-grpc</module>
+        <module>shield-ws-kafka</module>
+        <module>shield-service-grpc-cli</module>
     </modules>
-    <!-- Reserved slots, added when needed:
-     shield-service-grpc-cli, shield-ws-grpc, shield-ws-kafka -->
 </project>
