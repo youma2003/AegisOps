@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>shield-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>shield-service-impl</artifactId>
+    <packaging>jar</packaging>
+    <name>shield-service-impl</name>
+
+    <!-- TIER 2 (Business): CRUD services (one per repository), business services and ShieldModuleImpl, the facade.
+         Depends on the facade it implements and on the DAL *interfaces* only: never on shield-dal-jpa or another
+         DAL implementation (the app assembles them). -->
+    <dependencies>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-service-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- @Service, @Configuration, @ConfigurationProperties, logging -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <!-- @Transactional and the after-commit hooks -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+        <!-- BCrypt for the passwords -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <!-- JwtEncoder (Nimbus) to issue the login tokens; core-ws will check them with the matching JwtDecoder -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
+        </dependency>
+
+        <!-- Unit tests: JUnit 5, AssertJ, Mockito (no Spring context, no database) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

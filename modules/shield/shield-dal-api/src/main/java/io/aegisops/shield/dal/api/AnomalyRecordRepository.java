@@ -2,6 +2,7 @@ package io.aegisops.shield.dal.api;
 
 import io.aegisops.shield.infra.AnomalyRecord;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,4 +32,7 @@ public interface AnomalyRecordRepository {
 
     /** The anomalies still open (not resolved) on this server, newest first. */
     List<AnomalyRecord> findActiveByServerKey(String serverKey);
+
+    /** How many anomalies detected at or after {@code since} list {@code ip} among their suspect IPs. */
+    int countBySuspectIpSince(String ip, Instant since);
 }

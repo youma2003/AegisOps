@@ -5,6 +5,7 @@ import io.aegisops.shield.infra.AnomalyRecord;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,5 +50,11 @@ public class JpaAnomalyRecordRepository implements AnomalyRecordRepository {
     public List<AnomalyRecord> findActiveByServerKey(String serverKey) {
         return jpa.findByServerKeyAndResolvedAtIsNullOrderByDetectedAtDesc(serverKey).stream()
                 .map(AnomalyRecordEntity::toRecord).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int countBySuspectIpSince(String ip, Instant since) {
+        return Math.toIntExact(jpa.countBySuspectIpSince(ip, since));
     }
 }

@@ -15,7 +15,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 /**
- * Base of the repository tests: a real PostgreSQL (Docker must be running). Flyway applies V1 and V2, then
+ * Base of the repository tests: a real PostgreSQL (Docker must be running). Flyway applies every migration (V1, V2, V3...), then
  * Hibernate checks that every entity matches its table (ddl-auto=validate). Each test runs in a transaction
  * that is rolled back at the end, so tests do not see each other's rows.
  * <p>
@@ -25,7 +25,7 @@ import java.util.UUID;
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({JpaThresholdRuleRepository.class, JpaAppUserRepository.class, JpaBlockedIpRepository.class,
-        JpaAnomalyRecordRepository.class, JpaAuditEntryRepository.class})
+        JpaAnomalyRecordRepository.class, JpaAuditEntryRepository.class, JpaProcessedRequestRepository.class})
 abstract class PostgresJpaTest {
 
     /** Same image as deploy/docker-compose.yml. */

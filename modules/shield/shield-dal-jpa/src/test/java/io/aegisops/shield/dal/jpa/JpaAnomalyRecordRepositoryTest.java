@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,8 +71,33 @@ class JpaAnomalyRecordRepositoryTest extends PostgresJpaTest {
         assertThat(repository.findActiveByServerKey("unknown")).isEmpty();
     }
 
-    private static AnomalyRecord detected(String anomalyId, String serverKey, Instant at) {
+    @Test
+    void suspectIps_keepTheirOrder() {
+        AnomalyRecord anomaly = detected("an-ips", "web-01", T0, "203.0.113.9", "198.51.100.1", "2001:db8::7");
+
+        repository.save(anomaly);
+        flushAndClear();
+
+        assertThat(repository.findById(anomaly.id()).orElseThrow().suspectIps())
+                .containsExactly("203.0.113.9", "198.51.100.1", "2001:db8::7");
+    }
+
+    @Test
+    void countBySuspectIpSince_countsEachAnomalyOnce_inTheWindow() {
+        String ip = "203.0.113.50";
+        repository.save(detected("an-old", "web-01", T0, ip));                          // before the window
+        repository.save(detected("an-1", "web-01", T0.plusSeconds(100), ip, ip));      // listed twice: counted once
+        repository.save(detected("an-2", "db-01", T0.plusSeconds(200), "198.51.100.9", ip));
+        repository.save(detected("an-other", "web-01", T0.plusSeconds(300), "198.51.100.9"));
+        flushAndClear();
+
+        assertThat(repository.countBySuspectIpSince(ip, T0.plusSeconds(50))).isEqualTo(2);
+        assertThat(repository.countBySuspectIpSince(ip, T0)).isEqualTo(3);
+        assertThat(repository.countBySuspectIpSince("192.0.2.1", T0)).isZero();
+    }
+
+    private static AnomalyRecord detected(String anomalyId, String serverKey, Instant at, String... suspectIps) {
         return new AnomalyRecord(UUID.randomUUID(), anomalyId, serverKey, AnomalyType.DDOS, Severity.CRITICAL,
-                812.5, 500, at, null);
+                812.5, 500, List.of(suspectIps), at, null);
     }
 }
