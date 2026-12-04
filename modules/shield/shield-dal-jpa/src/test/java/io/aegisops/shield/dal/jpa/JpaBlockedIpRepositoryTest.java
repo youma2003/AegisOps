@@ -78,6 +78,7 @@ class JpaBlockedIpRepositoryTest extends PostgresJpaTest {
         repository.save(stillActive);
         flushAndClear();
 
+        assertThat(repository.findExpired(T0.plusSeconds(120))).extracting(BlockedIp::id).containsExactly(expired.id());
         int deleted = repository.deleteExpired(T0.plusSeconds(120));
 
         assertThat(deleted).isEqualTo(1);

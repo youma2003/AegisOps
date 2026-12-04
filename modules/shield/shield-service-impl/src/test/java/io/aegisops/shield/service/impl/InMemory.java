@@ -128,6 +128,12 @@ final class InMemory {
             rows.remove(id);
         }
 
+        public List<BlockedIp> findExpired(Instant now) {
+            return rows.values().stream().filter(b -> !b.isActive(now))
+                    .sorted(Comparator.comparing(BlockedIp::expiresAt)).toList();
+        }
+
+        @Override
         public int deleteExpired(Instant now) {
             List<UUID> expired = rows.values().stream().filter(b -> !b.isActive(now)).map(BlockedIp::id).toList();
             expired.forEach(rows::remove);

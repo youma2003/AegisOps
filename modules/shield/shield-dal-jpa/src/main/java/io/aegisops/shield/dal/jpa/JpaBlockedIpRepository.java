@@ -57,6 +57,12 @@ public class JpaBlockedIpRepository implements BlockedIpRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<BlockedIp> findExpired(Instant now) {
+        return jpa.findExpired(now).stream().map(BlockedIpEntity::toRecord).toList();
+    }
+
+    @Override
     @Transactional
     public int deleteExpired(Instant now) {
         return jpa.deleteExpired(now);
