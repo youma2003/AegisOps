@@ -48,4 +48,19 @@ public interface TelemetryModule {
      * Naturally idempotent: no chaos running = success, nothing to do. (StopChaos)
      */
     ActionOutcome stopChaos(String serverKey);
+
+    // ---- Chaos catalogue, used by the dashboard (telemetry-ws-rest); not in infra_control.proto ----
+
+    /** Every scenario of the chaos catalogue, e.g. "DDoS on web-01". Empty list when there are none. */
+    List<ChaosScenarioView> listChaosScenarios();
+
+    /**
+     * Starts a scenario of the catalogue on the Go probe and publishes ChaosInjectedEvent.
+     * Unknown scenario: {@link io.aegisops.core.infra.error.NotFoundException}.
+     * The scenario (or its target server) already has a RUNNING chaos:
+     * {@link io.aegisops.core.infra.error.ConflictException} of type {@code chaos-already-running}.
+     *
+     * @return the new RUNNING run
+     */
+    ChaosRunView startChaos(StartChaosCommand command);
 }

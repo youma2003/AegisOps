@@ -17,7 +17,7 @@ public record ServerStatusChange(
         ServerStatus oldStatus,
         ServerStatus newStatus,
         String cause,
-        String incidentId,
+        UUID incidentId,
         Instant changedAt) {
 
     public ServerStatusChange {
