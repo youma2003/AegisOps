@@ -16,7 +16,9 @@
     <modules>
         <module>shield-infra</module>
         <module>shield-service-api</module>
+        <module>shield-dal-api</module>
+        <module>shield-dal-jpa</module>
     </modules>
-    <!-- Reserved slots, added when needed: shield-dal-api, shield-dal-jpa, shield-dal-grpc, shield-dal-messaging,
+    <!-- Reserved slots, added when needed: shield-dal-grpc, shield-dal-messaging,
      shield-service-impl, shield-service-grpc-cli, shield-ws-rest, shield-ws-grpc, shield-ws-kafka -->
 </project>

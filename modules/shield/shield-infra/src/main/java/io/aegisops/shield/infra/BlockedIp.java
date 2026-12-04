@@ -9,12 +9,14 @@ import java.util.UUID;
 /**
  * An IP on the blocklist (table blocked_ip).
  *
+ * @param serverId   the server to protect, or {@code null} for every server
  * @param incidentId the commander incident that asked for it, or {@code null} for a manual block
  * @param expiresAt  {@code null} means permanent
  */
 public record BlockedIp(
         UUID id,
         String ip,
+        String serverId,
         String reason,
         BlockSource source,
         String incidentId,
@@ -33,15 +35,15 @@ public record BlockedIp(
     }
 
     /**
-     * Builds a block from a gRPC BlockIp request.
+     * Builds a new block (from a gRPC BlockIp request or a manual block).
      *
      * @param ttlMinutes 0 = permanent
      */
-    public static BlockedIp of(String ip, String reason, BlockSource source, String incidentId,
+    public static BlockedIp of(String ip, String serverId, String reason, BlockSource source, String incidentId,
                                Instant now, int ttlMinutes) {
         Checks.notNegative(ttlMinutes, "ttlMinutes");
         Instant expires = ttlMinutes == 0 ? null : now.plusSeconds(ttlMinutes * 60L);
-        return new BlockedIp(UUID.randomUUID(), ip, reason, source, incidentId, now, expires);
+        return new BlockedIp(UUID.randomUUID(), ip, serverId, reason, source, incidentId, now, expires);
     }
 
     public boolean isPermanent() {
