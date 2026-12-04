@@ -19,13 +19,19 @@
     <name>commander-app</name>
 
     <dependencies>
-        <!-- Pyramid pieces assembled into this app; grows each week -->
+        <!-- Pyramid pieces assembled into this app; grows each week.
+             service-impl brings the facade, dal-api and infra; dal-jpa brings JPA, Flyway and the PostgreSQL driver. -->
         <dependency>
             <groupId>io.aegisops</groupId>
-            <artifactId>commander-infra</artifactId>
+            <artifactId>commander-service-impl</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- W2–W4: commander-ws-rest, commander-service-impl, commander-dal-jpa -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>commander-dal-jpa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Next: commander-ws-rest, then commander-ws-kafka -->
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -39,6 +45,22 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The app test runs against a real PostgreSQL started by Testcontainers (Docker must be running) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
