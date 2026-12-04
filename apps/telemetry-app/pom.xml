@@ -20,10 +20,15 @@
 
     <dependencies>
         <!-- Pyramid pieces assembled into this app; grows each week -->
-        <!-- Tier 1: REST -->
+        <!-- Tier 1: REST (dashboard) + gRPC InfraControlService (commander) -->
         <dependency>
             <groupId>io.aegisops</groupId>
             <artifactId>telemetry-ws-rest</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-ws-grpc</artifactId>
             <version>${project.version}</version>
         </dependency>
         <!-- Tier 2: business services + facade implementation -->
@@ -53,7 +58,7 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
-        <!-- Next: telemetry-ws-grpc (InfraControlService for commander), telemetry-ws-kafka -->
+        <!-- Next: telemetry-ws-kafka -->
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -83,6 +88,13 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The smoke test also calls the app's gRPC server the way commander will: through the client facade -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-service-grpc-cli</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -22,6 +22,8 @@
         <module>telemetry-dal-messaging</module>
         <module>telemetry-service-impl</module>
         <module>telemetry-ws-rest</module>
+        <module>telemetry-ws-grpc</module>
+        <module>telemetry-service-grpc-cli</module>
     </modules>
-    <!-- Reserved slots, added when needed: telemetry-service-grpc-cli, telemetry-ws-grpc, telemetry-ws-kafka -->
+    <!-- Reserved slot, added when needed: telemetry-ws-kafka -->
 </project>
