@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AegisOps Commander</title>
+  <style>
+    :root {
+      --bg: #f6f5f2; --panel: #ffffff; --ink: #18202e; --muted: #6b7588; --line: #e2e0da;
+      --accent: #b4480f; --ok: #2f7d4f; --warn: #b7791f; --bad: #b42318; --info: #2b6cb0;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    header { background: var(--ink); color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: .3px; }
+    header .sub { color: #aab3c2; font-size: 13px; }
+    header .live { margin-left: auto; font-size: 13px; color: #aab3c2; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #48bb78; }
+    .dot.off { background: var(--bad); }
+    main { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.3fr); gap: 20px; padding: 20px 24px; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+    h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--accent); }
+    .empty { color: var(--muted); padding: 20px 0; }
+    .incident { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; cursor: pointer; }
+    .incident:hover { border-color: var(--muted); }
+    .incident.selected { border-color: var(--accent); box-shadow: 0 0 0 2px #b4480f22; }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .title { font-weight: 600; }
+    .meta { color: var(--muted); font-size: 13px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: var(--muted); }
+    .s-DETECTED, .s-DIAGNOSING { background: var(--info); }
+    .s-PLANNED, .s-REMEDIATING, .s-VERIFYING { background: var(--warn); }
+    .s-AWAITING_APPROVAL { background: var(--accent); }
+    .s-RESOLVED, .s-COMPENSATED { background: var(--ok); }
+    .s-ESCALATED, .s-FAILED, .s-COMPENSATING { background: var(--bad); }
+    .sev-CRITICAL { color: var(--bad); font-weight: 700; }
+    .sev-HIGH { color: var(--warn); font-weight: 700; }
+    dl { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0 0 14px; }
+    dt { color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
+    code { font-family: Consolas, ui-monospace, monospace; font-size: 13px; }
+    .actions { display: flex; gap: 10px; margin-top: 16px; }
+    button { border: 0; border-radius: 8px; padding: 10px 18px; font-size: 15px; font-weight: 600; cursor: pointer; color: #fff; }
+    button.approve { background: var(--ok); }
+    button.reject { background: var(--bad); }
+    button:disabled { opacity: .5; cursor: wait; }
+    .callout { background: #b4480f14; border: 1px solid #b4480f55; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+    .error { color: var(--bad); margin-top: 10px; }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>AegisOps · Commander</h1>
+    <div class="sub">AI incident responder · decide → act → report</div>
+  </div>
+  <div class="live"><span class="dot" id="dot"></span><span id="live">connecting…</span></div>
+</header>
+
+<main>
+  <section>
+    <h2>Incidents</h2>
+    <div id="incidents"><div class="empty">Loading…</div></div>
+  </section>
+  <section>
+    <h2>Details</h2>
+    <div id="details"><div class="empty">Select an incident.</div></div>
+  </section>
+</main>
+
+<script>
+  const api = "/api/v1";
+  let selected = location.hash ? location.hash.substring(1) : null;   // http://localhost:8084/#<incident id>
+  let lastIncidents = [];
+
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const time = (iso) => iso ? new Date(iso).toLocaleTimeString() : "—";
+  const badge = (status) => `<span class="badge s-${esc(status)}">${esc(status.replace("_", " "))}</span>`;
+
+  async function getJson(url, options) {
+    const response = await fetch(url, options);
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.detail || response.statusText);
+    return body;
+  }
+
+  async function refresh() {
+    try {
+      lastIncidents = await getJson(`${api}/incidents`);
+      document.getElementById("dot").className = "dot";
+      document.getElementById("live").textContent = `live · ${new Date().toLocaleTimeString()}`;
+      renderList();
+      if (selected) await renderDetails(selected, false);
+    } catch (e) {
+      document.getElementById("dot").className = "dot off";
+      document.getElementById("live").textContent = "API unreachable";
+    }
+  }
+
+  function renderList() {
+    const box = document.getElementById("incidents");
+    if (!lastIncidents.length) {
+      box.innerHTML = `<div class="empty">No incident yet. Send a DDoS alert on <code>aegis.alerts.critical</code>.</div>`;
+      return;
+    }
+    box.innerHTML = lastIncidents.map(i => `
+      <div class="incident ${i.id === selected ? "selected" : ""}" data-id="${esc(i.id)}">
+        <div class="row">
+          <span class="title">${esc(i.type)} on ${esc(i.serverKey)}</span>
+          ${badge(i.status)}
+        </div>
+        <div class="meta"><span class="sev-${esc(i.severity)}">${esc(i.severity)}</span> · opened ${time(i.openedAt)} · alert ${esc(i.anomalyId)}</div>
+      </div>`).join("");
+    box.querySelectorAll(".incident").forEach(el => el.onclick = () => {
+      selected = el.dataset.id;
+      history.replaceState(null, "", "#" + selected);
+      renderList();
+      renderDetails(selected, true);
+    });
+  }
+
+  async function renderDetails(id, showLoading) {
+    const box = document.getElementById("details");
+    if (showLoading) box.innerHTML = `<div class="empty">Loading…</div>`;
+    const { incident, steps, decision } = await getJson(`${api}/incidents/${id}`);
+    const waiting = incident.status === "AWAITING_APPROVAL";
+    box.innerHTML = `
+      ${waiting ? `<div class="callout"><b>A human must decide.</b> The incident is CRITICAL and the plan's confidence is below 0.7.</div>` : ""}
+      <dl>
+        <dt>Incident</dt><dd>${esc(incident.type)} on <b>${esc(incident.serverKey)}</b> ${badge(incident.status)}</dd>
+        <dt>Severity</dt><dd class="sev-${esc(incident.severity)}">${esc(incident.severity)}</dd>
+        <dt>Opened</dt><dd>${time(incident.openedAt)}${incident.resolvedAt ? " · closed " + time(incident.resolvedAt) : ""}</dd>
+        <dt>Runbook</dt><dd>${decision ? esc(decision.runbookId ?? "none: escalated") : "—"}</dd>
+        <dt>Root cause</dt><dd>${decision ? esc(decision.rootCause) : "—"}</dd>
+        <dt>Decided by</dt><dd>${decision ? `${esc(decision.model)}${decision.fallbackUsed ? " (rule-based fallback)" : ""} · confidence ${decision.confidence} · ${decision.latencyMs} ms` : "—"}</dd>
+      </dl>
+      <h2>Plan</h2>
+      ${steps.length ? `<table>
+        <tr><th>#</th><th>Action</th><th>Target</th><th>Undo</th><th>Status</th></tr>
+        ${steps.map(s => `<tr><td>${s.stepOrder}</td><td><b>${esc(s.action)}</b></td><td><code>${esc(s.target)}</code></td>
+          <td>${esc(s.compensationAction ?? "—")}</td><td>${esc(s.status)}</td></tr>`).join("")}
+      </table>` : `<div class="empty">No plan.</div>`}
+      ${waiting ? `<div class="actions">
+        <button class="approve" id="approve">Approve the plan</button>
+        <button class="reject" id="reject">Reject (escalate)</button>
+      </div>` : ""}
+      <div class="error" id="error"></div>`;
+    if (waiting) {
+      document.getElementById("approve").onclick = () => decide(id, "approve");
+      document.getElementById("reject").onclick = () => decide(id, "reject");
+    }
+  }
+
+  async function decide(id, verb) {
+    document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
+    try {
+      await getJson(`${api}/incidents/${id}/${verb}`, { method: "POST", headers: { "X-Actor": "sre.demo" } });
+      await refresh();
+    } catch (e) {
+      document.getElementById("error").textContent = e.message;
+      document.querySelectorAll(".actions button").forEach(b => b.disabled = false);
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>

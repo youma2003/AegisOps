@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Drivers of the extensions (docs/architecture.md, section 3). Each one implements an extension API;
+  the app chooses which drivers it contains. Modules never depend on a driver.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>aegisops</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>aegisops-drivers</artifactId>
+    <packaging>pom</packaging>
+    <name>drivers (extension implementations)</name>
+
+    <modules>
+        <module>llm-rules</module>   <!-- M3: rule-based RemediationPlanner (fallback); later llm-ollama -->
+    </modules>
+</project>
