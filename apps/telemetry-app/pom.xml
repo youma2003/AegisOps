@@ -20,12 +20,40 @@
 
     <dependencies>
         <!-- Pyramid pieces assembled into this app; grows each week -->
+        <!-- Tier 1: REST -->
         <dependency>
             <groupId>io.aegisops</groupId>
-            <artifactId>telemetry-infra</artifactId>
+            <artifactId>telemetry-ws-rest</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- W2–W4: telemetry-ws-rest, telemetry-service-impl, telemetry-dal-jpa -->
+        <!-- Tier 2: business services + facade implementation -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-service-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Tier 3: PostgreSQL, Go probe (gRPC), Kafka -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-dal-jpa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-dal-grpc</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-dal-messaging</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Kafka auto-configuration (KafkaTemplate for telemetry-dal-messaging) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-kafka</artifactId>
+        </dependency>
+        <!-- Next: telemetry-ws-grpc (InfraControlService for commander), telemetry-ws-kafka -->
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -39,6 +67,22 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The smoke test runs the whole app on a real PostgreSQL (Docker must be running) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

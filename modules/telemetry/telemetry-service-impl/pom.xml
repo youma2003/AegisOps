@@ -37,6 +37,11 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-tx</artifactId>
         </dependency>
+        <!-- logging API (FleetSyncService logs a probe that is down) -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
 
         <!-- Unit tests: JUnit 5, AssertJ, Mockito (repositories are mocked; no database here) -->
         <dependency>
