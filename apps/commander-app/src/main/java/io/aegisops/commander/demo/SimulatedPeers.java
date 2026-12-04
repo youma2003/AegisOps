@@ -35,7 +35,12 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <p>Simulated shield and telemetry facades, so the saga can be shown before their gRPC servers exist: every action
  * only writes "[SIMULATED shield|telemetry] ..." in the log after a short delay, and the live metrics are healthy
- * values. When shield-service-grpc-cli and telemetry-service-grpc-cli are added to the app, this class goes away.
+ * values.
+ * <ul>
+ *   <li>{@code aegis.demo.simulated-peers=true}: shield and telemetry simulated (offline demo).</li>
+ *   <li>{@code + aegis.demo.simulated-telemetry=false}: only shield simulated; telemetry is the real one, over gRPC.</li>
+ * </ul>
+ * When the real gRPC clients of shield and telemetry are both in the app, this class goes away.
  */
 @Configuration
 @ConditionalOnProperty(name = "aegis.demo.simulated-peers", havingValue = "true")
@@ -78,7 +83,12 @@ class SimulatedPeers {
         };
     }
 
+    /**
+     * Simulated telemetry, unless {@code aegis.demo.simulated-telemetry=false}: then the real TelemetryModule comes
+     * from telemetry-service-grpc-cli (it backs off while this bean exists) and the saga talks to telemetry-app.
+     */
     @Bean
+    @ConditionalOnProperty(name = "aegis.demo.simulated-telemetry", havingValue = "true", matchIfMissing = true)
     TelemetryModule simulatedTelemetry(@Value("${aegis.demo.simulated-latency-ms:700}") long latencyMs) {
         log.warn("DEMO MODE: telemetry is SIMULATED (aegis.demo.simulated-peers=true)");
         return new TelemetryModule() {

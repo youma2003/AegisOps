@@ -116,8 +116,8 @@ class RemediationSaga {
         if (incident.status() == IncidentStatus.REMEDIATING) {
             incident = move(incident, IncidentStatus.VERIFYING);
         }
-        Incident resolved = move(incident, IncidentStatus.RESOLVED);
-        postmortems.write(resolved, "All " + done.size() + " steps succeeded and the verification passed: the incident is resolved.");
+        Incident resolved = close(incident, IncidentStatus.RESOLVED,
+                "All " + done.size() + " steps succeeded and the verification passed: the incident is resolved.");
         log.info("Saga of incident {}: RESOLVED", incidentId);
         return resolved;
     }
@@ -161,18 +161,20 @@ class RemediationSaga {
                         step.compensationAction(), step.target(), failure.getMessage());
             }
         }
-        Incident closed;
-        String summary;
-        if (allUndone) {
-            closed = move(compensating, IncidentStatus.COMPENSATED);
-            summary = cause + " Every completed step was undone in reverse order: the system is back to its state before the remediation.";
-        } else {
-            closed = move(move(compensating, IncidentStatus.FAILED), IncidentStatus.ESCALATED);
-            summary = cause + " At least one undo failed too: the incident is escalated to a human.";
-        }
-        postmortems.write(closed, summary);
+        Incident closed = allUndone
+                ? close(compensating, IncidentStatus.COMPENSATED, cause
+                        + " Every completed step was undone in reverse order: the system is back to its state before the remediation.")
+                : close(move(compensating, IncidentStatus.FAILED), IncidentStatus.ESCALATED, cause
+                        + " At least one undo failed too: the incident is escalated to a human.");
         log.warn("Saga of incident {}: {}", incident.id(), closed.status());
         return closed;
+    }
+
+    /** Writes the post-mortem first, then stores the closed incident: whoever sees it closed also finds its report. */
+    private Incident close(Incident incident, IncidentStatus target, String summary) {
+        Incident closed = incident.moveTo(target, clock.instant());
+        postmortems.write(closed, summary);
+        return incidents.save(closed);
     }
 
     private Incident move(Incident incident, IncidentStatus target) {
