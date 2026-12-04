@@ -1,5 +1,8 @@
 package io.aegisops.shield.service.api;
 
+import io.aegisops.shield.infra.EngineStats;
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.infra.AnomalyRecord;
 import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockedIp;
@@ -44,6 +47,22 @@ public interface ShieldModule {
 
     /** The anomalies currently open on a server. */
     List<AnomalyRecord> listActiveAnomalies(String serverId);
+
+    // ---- Dashboard history and engine status (REST GET /api/v1/anomalies, /engine/stats) ----
+
+    /**
+     * Anomaly history, open and closed, newest first.
+     *
+     * @param serverId only this server; {@code null} or blank = every server
+     * @param from     only anomalies detected at or after this time; {@code null} = from the beginning
+     */
+    PageResult<AnomalyRecord> listAnomalies(String serverId, Instant from, PageQuery page);
+
+    /**
+     * The Quarkus engine's live counters (GetEngineStats).
+     * Throws a 503 {@code engine-unavailable} error when the engine does not answer.
+     */
+    EngineStats getEngineStats();
 
     // ---- Anomaly history, fed by Kafka (called by shield-ws-kafka listeners) ----
     // Both are idempotent: Kafka may deliver the same event twice.
@@ -104,4 +123,12 @@ public interface ShieldModule {
 
     /** The most recent audit lines, newest first. */
     List<AuditEntry> listAuditEntries(int limit);
+
+    /**
+     * Audit lines, newest first, one page at a time.
+     *
+     * @param actor  only this actor (exact username, or AI_COMMANDER / SYSTEM); {@code null} or blank = everyone
+     * @param action only this action (e.g. BLOCK_IP); {@code null} or blank = every action
+     */
+    PageResult<AuditEntry> searchAuditEntries(String actor, String action, PageQuery page);
 }

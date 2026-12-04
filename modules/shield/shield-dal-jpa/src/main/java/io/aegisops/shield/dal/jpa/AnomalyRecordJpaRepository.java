@@ -1,5 +1,6 @@
 package io.aegisops.shield.dal.jpa;
 
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,7 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /** Spring Data access to table anomaly_record. Only {@link JpaAnomalyRecordRepository} uses it. */
-public interface AnomalyRecordJpaRepository extends JpaRepository<AnomalyRecordEntity, UUID> {
+public interface AnomalyRecordJpaRepository extends JpaRepository<AnomalyRecordEntity, UUID>,
+        JpaSpecificationExecutor<AnomalyRecordEntity> {
 
     /** SELECT ... WHERE anomaly_id = ? (unique) */
     Optional<AnomalyRecordEntity> findByAnomalyId(String anomalyId);

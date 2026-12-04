@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>aegisops-core</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>core-ws</artifactId>
+    <packaging>jar</packaging>
+    <name>core-ws</name>
+
+    <!--
+      Shared Tier 1 plumbing for the 3 Spring apps (M2's security duty). Adding this jar to an app is enough:
+      it is a Spring Boot auto-configuration (no component scan needed). It brings
+        - TraceIdFilter: X-Trace-Id in, out, and in the logs (MDC);
+        - every error as application/problem+json (core-infra Problem), 401 and 403 included;
+        - JWT checking (HS256, AEGIS_JWT_SECRET), roles from the "roles" claim, ADMIN > SRE > VIEWER.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>core-infra</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

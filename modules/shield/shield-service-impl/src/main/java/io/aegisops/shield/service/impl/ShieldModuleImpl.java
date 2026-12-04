@@ -1,5 +1,8 @@
 package io.aegisops.shield.service.impl;
 
+import io.aegisops.shield.infra.EngineStats;
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.infra.AnomalyRecord;
 import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockedIp;
@@ -29,9 +32,11 @@ public class ShieldModuleImpl implements ShieldModule {
     private final RuleService rules;
     private final AuthService auth;
     private final AuditEntryCrudService audit;
+    private final EngineSyncService engine;
 
     public ShieldModuleImpl(BlocklistService blocklist, AnomalyService anomalies, RuleService rules, AuthService auth,
-                            AuditEntryCrudService audit) {
+                            AuditEntryCrudService audit, EngineSyncService engine) {
+        this.engine = engine;
         this.blocklist = blocklist;
         this.anomalies = anomalies;
         this.rules = rules;
@@ -130,5 +135,20 @@ public class ShieldModuleImpl implements ShieldModule {
     @Override
     public List<AuditEntry> listAuditEntries(int limit) {
         return audit.latest(limit);
+    }
+
+    @Override
+    public PageResult<AuditEntry> searchAuditEntries(String actor, String action, PageQuery page) {
+        return audit.search(actor, action, page);
+    }
+
+    @Override
+    public PageResult<AnomalyRecord> listAnomalies(String serverId, Instant from, PageQuery page) {
+        return anomalies.history(serverId, from, page);
+    }
+
+    @Override
+    public EngineStats getEngineStats() {
+        return engine.stats();
     }
 }

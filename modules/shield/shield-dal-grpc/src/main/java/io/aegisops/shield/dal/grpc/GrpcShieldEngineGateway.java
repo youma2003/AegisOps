@@ -4,11 +4,13 @@ import io.aegisops.core.infra.trace.Headers;
 import io.aegisops.core.infra.trace.TraceIds;
 import io.aegisops.proto.v1.ActionResult;
 import io.aegisops.proto.v1.Blocklist;
+import io.aegisops.proto.v1.Empty;
 import io.aegisops.proto.v1.RuleSet;
 import io.aegisops.proto.v1.Severity;
 import io.aegisops.proto.v1.ShieldEngineServiceGrpc;
 import io.aegisops.proto.v1.ShieldEngineServiceGrpc.ShieldEngineServiceBlockingStub;
 import io.aegisops.shield.dal.api.ShieldEngineGateway;
+import io.aegisops.shield.infra.EngineStats;
 import io.aegisops.shield.infra.ThresholdRule;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
@@ -70,17 +72,29 @@ public class GrpcShieldEngineGateway implements ShieldEngineGateway {
                 .build();
     }
 
+    /** GetEngineStats: the engine's counters, mapped to shield's own record. */
+    @Override
+    public EngineStats stats() {
+        io.aegisops.proto.v1.EngineStats reply = invoke("GetEngineStats", s -> s.getEngineStats(Empty.getDefaultInstance()));
+        return new EngineStats(reply.getEventsPerSec(), reply.getAlertsLastHour(), reply.getRulesVersion());
+    }
+
+    /** A sync call: the engine must also answer success = true. */
     private void call(String rpc, Function<ShieldEngineServiceBlockingStub, ActionResult> send) {
-        ActionResult result;
+        ActionResult result = invoke(rpc, send);
+        if (!result.getSuccess()) {
+            throw new EngineCallException(rpc + " refused by shield-engine: " + result.getMessage());
+        }
+    }
+
+    /** Every call: deadline, trace id and internal token; any gRPC failure becomes an EngineCallException. */
+    private <T> T invoke(String rpc, Function<ShieldEngineServiceBlockingStub, T> send) {
         try {
-            result = send.apply(stub
+            return send.apply(stub
                     .withDeadlineAfter(properties.deadline().toMillis(), TimeUnit.MILLISECONDS)
                     .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(metadata())));
         } catch (StatusRuntimeException e) {
             throw new EngineCallException(rpc + " to shield-engine failed: " + e.getStatus(), e);
-        }
-        if (!result.getSuccess()) {
-            throw new EngineCallException(rpc + " refused by shield-engine: " + result.getMessage());
         }
     }
 

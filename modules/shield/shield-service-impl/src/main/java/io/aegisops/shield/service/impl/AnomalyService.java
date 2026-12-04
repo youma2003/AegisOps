@@ -1,5 +1,7 @@
 package io.aegisops.shield.service.impl;
 
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.core.infra.Checks;
 import io.aegisops.shield.infra.AnomalyRecord;
 import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
@@ -71,6 +73,13 @@ public class AnomalyService {
     public List<AnomalyRecord> listActive(String serverKey) {
         Checks.notBlank(serverKey, "serverId");
         return anomalies.findActiveByServerKey(serverKey);
+    }
+
+    /** History, newest first; a blank serverKey means every server. */
+    @Transactional(readOnly = true)
+    public PageResult<AnomalyRecord> history(String serverKey, Instant from, PageQuery page) {
+        String server = serverKey == null || serverKey.isBlank() ? null : serverKey.strip();
+        return anomalies.search(server, from, page);
     }
 
     @Transactional(readOnly = true)

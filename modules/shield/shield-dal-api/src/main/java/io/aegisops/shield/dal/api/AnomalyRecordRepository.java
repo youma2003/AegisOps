@@ -1,5 +1,7 @@
 package io.aegisops.shield.dal.api;
 
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.infra.AnomalyRecord;
 
 import java.time.Instant;
@@ -35,4 +37,12 @@ public interface AnomalyRecordRepository {
 
     /** How many anomalies detected at or after {@code since} list {@code ip} among their suspect IPs. */
     int countBySuspectIpSince(String ip, Instant since);
+
+    /**
+     * Anomaly history, newest first ({@code GET /api/v1/anomalies?serverId=&from=}).
+     *
+     * @param serverKey only this server; {@code null} = every server
+     * @param from      only anomalies detected at or after this time; {@code null} = from the beginning
+     */
+    PageResult<AnomalyRecord> search(String serverKey, Instant from, PageQuery page);
 }

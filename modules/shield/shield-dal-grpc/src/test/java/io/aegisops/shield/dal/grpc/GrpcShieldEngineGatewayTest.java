@@ -63,6 +63,18 @@ class GrpcShieldEngineGatewayTest {
                 blocklist.set(request);
                 answer(response);
             }
+
+            @Override
+            public void getEngineStats(io.aegisops.proto.v1.Empty request,
+                                       StreamObserver<io.aegisops.proto.v1.EngineStats> response) {
+                if (mode == Mode.UNAVAILABLE) {
+                    response.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());
+                    return;
+                }
+                response.onNext(io.aegisops.proto.v1.EngineStats.newBuilder()
+                        .setEventsPerSec(2400).setAlertsLastHour(3).setRulesVersion(17).build());
+                response.onCompleted();
+            }
         };
         ServerInterceptor captureHeaders = new ServerInterceptor() {
             @Override
@@ -102,6 +114,24 @@ class GrpcShieldEngineGatewayTest {
         assertThat(wire.getWindowS()).isEqualTo(5);
         assertThat(wire.getSeverity()).isEqualTo(io.aegisops.proto.v1.Severity.CRITICAL);
         assertThat(wire.getAnomalyType()).isEqualTo("DDOS");
+    }
+
+    @Test
+    void stats_mapsTheEngineCounters_withTraceAndToken() {
+        MDC.put(TraceIds.MDC_KEY, "a1b2c3d4e5f6");
+
+        assertThat(gateway("s3cret-token").stats())
+                .isEqualTo(new io.aegisops.shield.infra.EngineStats(2400, 3, 17));
+        assertThat(headers.get().get(GrpcShieldEngineGateway.INTERNAL_TOKEN)).isEqualTo("s3cret-token");
+        assertThat(headers.get().get(GrpcShieldEngineGateway.TRACE_ID)).isEqualTo("a1b2c3d4e5f6");
+    }
+
+    @Test
+    void stats_engineDown_isAnError() {
+        mode = Mode.UNAVAILABLE;
+        assertThatThrownBy(() -> gateway(null).stats())
+                .isInstanceOf(EngineCallException.class)
+                .hasMessageContaining("GetEngineStats");
     }
 
     @Test

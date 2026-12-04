@@ -21,6 +21,11 @@ public class AppUserCrudService {
         return repository.findByUsername(username);
     }
 
+    /** {@code true} before the first user exists (the first-admin bootstrap only runs then). */
+    public boolean noUsers() {
+        return repository.findAll().isEmpty();
+    }
+
     public AppUser save(AppUser user) {
         return repository.save(user);
     }

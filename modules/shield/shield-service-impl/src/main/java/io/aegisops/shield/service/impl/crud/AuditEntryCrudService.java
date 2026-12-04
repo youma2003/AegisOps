@@ -1,5 +1,7 @@
 package io.aegisops.shield.service.impl.crud;
 
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.core.infra.trace.TraceIds;
 import io.aegisops.shield.dal.api.AuditEntryRepository;
 import io.aegisops.shield.infra.AuditEntry;
@@ -48,6 +50,15 @@ public class AuditEntryCrudService {
     /** The newest lines first; {@code limit} is capped at {@link #MAX_LIMIT}. */
     public List<AuditEntry> latest(int limit) {
         return repository.findLatest(Math.min(limit, MAX_LIMIT));
+    }
+
+    /** Blank filters count as absent. */
+    public PageResult<AuditEntry> search(String actor, String action, PageQuery page) {
+        return repository.search(blankToNull(actor), blankToNull(action), page);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 
     private static String currentTraceId() {

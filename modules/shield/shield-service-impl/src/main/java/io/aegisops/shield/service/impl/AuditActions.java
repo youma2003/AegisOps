@@ -5,6 +5,7 @@ public final class AuditActions {
 
     public static final String LOGIN = "LOGIN";
     public static final String LOGIN_FAILED = "LOGIN_FAILED";
+    public static final String USER_CREATED = "USER_CREATED";
 
     public static final String RULE_CREATED = "RULE_CREATED";
     public static final String RULE_UPDATED = "RULE_UPDATED";

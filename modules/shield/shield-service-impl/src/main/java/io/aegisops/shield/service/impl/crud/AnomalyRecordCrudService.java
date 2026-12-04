@@ -1,5 +1,7 @@
 package io.aegisops.shield.service.impl.crud;
 
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.dal.api.AnomalyRecordRepository;
 import io.aegisops.shield.infra.AnomalyRecord;
 import org.springframework.stereotype.Service;
@@ -32,5 +34,9 @@ public class AnomalyRecordCrudService {
 
     public int countBySuspectIpSince(String ip, Instant since) {
         return repository.countBySuspectIpSince(ip, since);
+    }
+
+    public PageResult<AnomalyRecord> search(String serverKey, Instant from, PageQuery page) {
+        return repository.search(serverKey, from, page);
     }
 }
