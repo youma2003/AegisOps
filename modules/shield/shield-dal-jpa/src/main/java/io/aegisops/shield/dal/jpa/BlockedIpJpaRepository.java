@@ -24,6 +24,12 @@ public interface BlockedIpJpaRepository extends JpaRepository<BlockedIpEntity, U
             ORDER BY b.blockedAt DESC""")
     List<BlockedIpEntity> findActiveByIp(@Param("ip") String ip, @Param("now") Instant now);
 
+    @Query("""
+            SELECT b FROM BlockedIpEntity b
+            WHERE b.expiresAt IS NOT NULL AND b.expiresAt <= :now
+            ORDER BY b.expiresAt""")
+    List<BlockedIpEntity> findExpired(@Param("now") Instant now);
+
     /** One DELETE statement; clears the JPA cache so no stale expired block is read afterwards. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM BlockedIpEntity b WHERE b.expiresAt IS NOT NULL AND b.expiresAt <= :now")

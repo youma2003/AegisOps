@@ -39,6 +39,10 @@ public class BlockedIpCrudService {
         repository.deleteById(id);
     }
 
+    public List<BlockedIp> findExpired(Instant now) {
+        return repository.findExpired(now);
+    }
+
     public int deleteExpired(Instant now) {
         return repository.deleteExpired(now);
     }

@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /**
  * Detection rules: every change is written to the audit trail in the same transaction, then pushed to the engine
- * once it has committed.
+ * once it has committed. Reads come from {@link RuleCache}.
  */
 @Service
 public class RuleService {
@@ -21,27 +21,30 @@ public class RuleService {
     private final ThresholdRuleCrudService rules;
     private final AuditEntryCrudService audit;
     private final EngineSyncService engine;
+    private final RuleCache cache;
 
-    public RuleService(ThresholdRuleCrudService rules, AuditEntryCrudService audit, EngineSyncService engine) {
+    public RuleService(ThresholdRuleCrudService rules, AuditEntryCrudService audit, EngineSyncService engine,
+                       RuleCache cache) {
         this.rules = rules;
         this.audit = audit;
         this.engine = engine;
+        this.cache = cache;
     }
 
-    @Transactional(readOnly = true)
     public List<ThresholdRule> list() {
-        return rules.findAll();
+        return cache.all();
     }
 
-    @Transactional(readOnly = true)
+    /** @throws io.aegisops.core.infra.error.NotFoundException if there is no such rule */
     public ThresholdRule get(UUID id) {
-        return rules.get(id);
+        return cache.get(id);
     }
 
     @Transactional
     public ThresholdRule create(RuleRequest request, String actor) {
         ThresholdRule saved = rules.save(toRule(UUID.randomUUID(), request));
         audit.record(actor, AuditActions.RULE_CREATED, saved.id().toString(), details(saved));
+        cache.invalidate();
         engine.rulesChanged();
         return saved;
     }
@@ -52,6 +55,7 @@ public class RuleService {
         rules.get(id);
         ThresholdRule saved = rules.save(toRule(id, request));
         audit.record(actor, AuditActions.RULE_UPDATED, id.toString(), details(saved));
+        cache.invalidate();
         engine.rulesChanged();
         return saved;
     }
@@ -62,6 +66,7 @@ public class RuleService {
         ThresholdRule deleted = rules.get(id);
         rules.delete(id);
         audit.record(actor, AuditActions.RULE_DELETED, id.toString(), details(deleted));
+        cache.invalidate();
         engine.rulesChanged();
     }
 

@@ -53,7 +53,17 @@
             <artifactId>shield-ws-rest</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Next: shield-ws-grpc, shield-ws-kafka -->
+        <!-- Tier 1: gRPC ShieldService for the AI (port 9192) and the Kafka listeners -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-ws-grpc</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-ws-kafka</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -67,6 +77,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The app test calls the real gRPC server the way commander will -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-service-grpc-cli</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

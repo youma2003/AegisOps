@@ -53,7 +53,8 @@ final class ShieldFixture {
     final ProcessedRequestCrudService processedCrud = new ProcessedRequestCrudService(processedRows);
 
     final EngineSyncService engine = new EngineSyncService(ruleCrud, blockCrud, engineGateway, clock);
-    final RuleService rules = new RuleService(ruleCrud, audit, engine);
+    final RuleCache ruleCache = new RuleCache(ruleCrud, clock, java.time.Duration.ofSeconds(30));
+    final RuleService rules = new RuleService(ruleCrud, audit, engine, ruleCache);
     final AnomalyService anomalies = new AnomalyService(anomalyCrud, audit);
     final BlocklistService blocklist =
             new BlocklistService(blockCrud, anomalyCrud, processedCrud, audit, engine, events, clock);

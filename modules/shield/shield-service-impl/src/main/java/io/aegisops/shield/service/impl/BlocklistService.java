@@ -132,18 +132,27 @@ public class BlocklistService {
 
     /**
      * Deletes the blocks whose time is up. Meant to run on a schedule (the app decides how often).
+     * Like an unblock: one audit line (actor SYSTEM), then, after the commit, one IpUnblockedEvent per block so the
+     * firewall lifts it too, and the new blocklist pushed to the engine.
      *
      * @return how many were deleted
      */
     @Transactional
     public int purgeExpired() {
-        int deleted = blocks.deleteExpired(clock.instant());
-        if (deleted > 0) {
-            audit.record(AuditActions.SYSTEM, AuditActions.BLOCKS_EXPIRED, null,
-                    AuditDetails.with("count", deleted).json());
-            engine.blocklistChanged();
+        List<BlockedIp> expired = blocks.findExpired(clock.instant());
+        if (expired.isEmpty()) {
+            return 0;
         }
-        return deleted;
+        expired.forEach(b -> blocks.delete(b.id()));
+        audit.record(AuditActions.SYSTEM, AuditActions.BLOCKS_EXPIRED, null, AuditDetails.with("count", expired.size())
+                .and("ips", String.join(",", expired.stream().map(BlockedIp::ip).distinct().toList()))
+                .json());
+
+        String traceId = traceId();
+        AfterCommit.run(() -> expired.forEach(
+                b -> publish(() -> events.ipUnblocked(FirewallPayload.of(b), traceId), b)));
+        engine.blocklistChanged();
+        return expired.size();
     }
 
     // ---- shared ----

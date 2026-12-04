@@ -30,6 +30,9 @@ public interface BlockedIpRepository {
     /** Deletes the block (unblock). Does nothing if it does not exist. */
     void deleteById(UUID id);
 
+    /** Every block that expired at or before {@code now} (permanent blocks never expire), oldest first. */
+    List<BlockedIp> findExpired(Instant now);
+
     /** Deletes every block that expired at or before {@code now}; returns how many were deleted. */
     int deleteExpired(Instant now);
 }
