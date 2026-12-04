@@ -7,6 +7,7 @@ import io.aegisops.shield.infra.event.FirewallPayload;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -72,7 +73,7 @@ class ShieldInfraTest {
     @Test
     void anomalyStaysActiveUntilResolved() {
         AnomalyRecord open = new AnomalyRecord(UUID.randomUUID(), "an-5521", "web-01", AnomalyType.DDOS,
-                Severity.CRITICAL, 812, 500, T0, null);
+                Severity.CRITICAL, 812, 500, List.of("203.0.113.7"), T0, null);
         assertTrue(open.isActive());
 
         AnomalyRecord closed = open.resolve(T0.plusSeconds(120));

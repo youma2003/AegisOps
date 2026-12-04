@@ -2,6 +2,7 @@ package io.aegisops.telemetry.infra;
 
 import io.aegisops.core.infra.Checks;
 import io.aegisops.core.infra.error.ConflictException;
+import io.aegisops.core.infra.error.ErrorType;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -20,6 +21,10 @@ public record ChaosRun(
         String startedBy,
         Instant startedAt,
         Instant stoppedAt) {
+
+    /** 409 when a scenario (or a probe handle) already has a RUNNING run. */
+    public static final ErrorType ALREADY_RUNNING =
+            new ErrorType("chaos-already-running", "Chaos already running", 409);
 
     public ChaosRun {
         Checks.notNull(id, "id");
