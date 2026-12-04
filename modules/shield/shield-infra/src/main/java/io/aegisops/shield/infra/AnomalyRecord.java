@@ -12,6 +12,7 @@ import java.util.UUID;
  *
  * @param anomalyId id given by the engine, e.g. {@code an-5521}
  * @param serverKey e.g. {@code web-01}
+ * @param resolvedAt when aegis.remediation.completed closed it, or {@code null} while it is still active
  */
 public record AnomalyRecord(
         UUID id,
@@ -21,7 +22,8 @@ public record AnomalyRecord(
         Severity severity,
         double observedValue,
         double threshold,
-        Instant detectedAt) {
+        Instant detectedAt,
+        Instant resolvedAt) {
 
     public AnomalyRecord {
         Checks.notNull(id, "id");
@@ -30,5 +32,16 @@ public record AnomalyRecord(
         Checks.notNull(type, "type");
         Checks.notNull(severity, "severity");
         Checks.notNull(detectedAt, "detectedAt");
+        Checks.isTrue(resolvedAt == null || !resolvedAt.isBefore(detectedAt), "resolvedAt must not be before detectedAt");
+    }
+
+    /** {@code true} until a remediation closes it. */
+    public boolean isActive() {
+        return resolvedAt == null;
+    }
+
+    /** The same anomaly, closed at {@code at}. */
+    public AnomalyRecord resolve(Instant at) {
+        return new AnomalyRecord(id, anomalyId, serverKey, type, severity, observedValue, threshold, detectedAt, at);
     }
 }

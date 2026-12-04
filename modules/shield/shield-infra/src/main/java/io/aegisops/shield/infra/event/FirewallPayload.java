@@ -28,8 +28,8 @@ public record FirewallPayload(
                 "blockedBy must be AI_COMMANDER or ADMIN");
     }
 
-    public static FirewallPayload of(BlockedIp block, String serverId) {
-        return new FirewallPayload(block.ip(), serverId, block.reason(), block.incidentId(),
+    public static FirewallPayload of(BlockedIp block) {
+        return new FirewallPayload(block.ip(), block.serverId(), block.reason(), block.incidentId(),
                 block.source().blockedBy(), block.expiresAt());
     }
 }
