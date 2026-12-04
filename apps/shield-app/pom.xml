@@ -25,7 +25,29 @@
             <artifactId>shield-infra</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Next: shield-ws-rest, shield-service-impl, shield-dal-jpa -->
+        <!-- Tier 2: services + ShieldModuleImpl (the facade) -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-service-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Tier 3 plugs: PostgreSQL (JPA + Flyway), shield-engine (gRPC), Kafka -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-jpa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-grpc</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-messaging</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Next: shield-ws-rest, shield-ws-grpc, shield-ws-kafka -->
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -39,6 +61,17 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The startup test runs on a real PostgreSQL (Docker must be running) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

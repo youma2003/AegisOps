@@ -5,13 +5,16 @@ import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockedIp;
 import io.aegisops.shield.infra.IpReputation;
 import io.aegisops.shield.infra.ThresholdRule;
+import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
 import io.aegisops.shield.service.api.AuthToken;
 import io.aegisops.shield.service.api.RuleRequest;
 import io.aegisops.shield.service.api.ShieldModule;
 import io.aegisops.shield.service.impl.crud.AuditEntryCrudService;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -57,6 +60,18 @@ public class ShieldModuleImpl implements ShieldModule {
     @Override
     public List<AnomalyRecord> listActiveAnomalies(String serverId) {
         return anomalies.listActive(serverId);
+    }
+
+    // ---- Anomaly history (Kafka) ----
+
+    @Override
+    public AnomalyRecord recordAnomaly(CriticalAnomalyPayload event) {
+        return anomalies.record(event);
+    }
+
+    @Override
+    public Optional<AnomalyRecord> resolveAnomaly(String anomalyId, Instant resolvedAt) {
+        return anomalies.resolve(anomalyId, resolvedAt);
     }
 
     // ---- Login ----

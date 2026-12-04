@@ -5,8 +5,11 @@ import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockedIp;
 import io.aegisops.shield.infra.IpReputation;
 import io.aegisops.shield.infra.ThresholdRule;
+import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -41,6 +44,26 @@ public interface ShieldModule {
 
     /** The anomalies currently open on a server. */
     List<AnomalyRecord> listActiveAnomalies(String serverId);
+
+    // ---- Anomaly history, fed by Kafka (called by shield-ws-kafka listeners) ----
+    // Both are idempotent: Kafka may deliver the same event twice.
+
+    /**
+     * Saves an anomaly read from aegis.alerts.critical (CriticalAnomalyDetectedEvent), with its suspect IPs.
+     * An anomalyId already saved is returned as it is: no second record, no second audit line.
+     *
+     * @return the saved (or already saved) record
+     */
+    AnomalyRecord recordAnomaly(CriticalAnomalyPayload event);
+
+    /**
+     * Closes an anomaly when aegis.remediation.completed (AutoRemediationCompletedEvent) reports it as fixed
+     * (the listener calls this for status RESOLVED).
+     *
+     * @param resolvedAt when the remediation finished
+     * @return the closed record; empty if the anomaly is unknown or was already closed (nothing is done then)
+     */
+    Optional<AnomalyRecord> resolveAnomaly(String anomalyId, Instant resolvedAt);
 
     // ---- Login ----
 
