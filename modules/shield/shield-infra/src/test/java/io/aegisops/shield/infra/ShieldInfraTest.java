@@ -43,11 +43,11 @@ class ShieldInfraTest {
 
     @Test
     void blockExpiry() {
-        BlockedIp oneHour = BlockedIp.of("203.0.113.7", "DDoS source", BlockSource.AI, "inc-77", T0, 60);
+        BlockedIp oneHour = BlockedIp.of("203.0.113.7", "web-01", "DDoS source", BlockSource.AI, "inc-77", T0, 60);
         assertTrue(oneHour.isActive(T0.plusSeconds(59 * 60)));
         assertFalse(oneHour.isActive(T0.plusSeconds(60 * 60)));
 
-        BlockedIp forever = BlockedIp.of("203.0.113.8", "manual", BlockSource.MANUAL, null, T0, 0);
+        BlockedIp forever = BlockedIp.of("203.0.113.8", null, "manual", BlockSource.MANUAL, null, T0, 0);
         assertTrue(forever.isPermanent());
         assertTrue(forever.isActive(T0.plusSeconds(10_000_000)));
     }
@@ -55,17 +55,29 @@ class ShieldInfraTest {
     @Test
     void blockRules() {
         assertThrows(ValidationException.class,
-                () -> BlockedIp.of("999.1.1.1", "x", BlockSource.MANUAL, null, T0, 0));
+                () -> BlockedIp.of("999.1.1.1", "web-01", "x", BlockSource.MANUAL, null, T0, 0));
         assertThrows(ValidationException.class,
-                () -> BlockedIp.of("203.0.113.7", "x", BlockSource.AI, null, T0, 0));
+                () -> BlockedIp.of("203.0.113.7", "web-01", "x", BlockSource.AI, null, T0, 0));
     }
 
     @Test
     void firewallEventFromBlock() {
-        BlockedIp block = BlockedIp.of("203.0.113.7", "DDoS source (incident inc-77)", BlockSource.AI, "inc-77", T0, 60);
-        FirewallPayload p = FirewallPayload.of(block, "web-01");
+        BlockedIp block = BlockedIp.of("203.0.113.7", "web-01", "DDoS source (incident inc-77)", BlockSource.AI, "inc-77", T0, 60);
+        FirewallPayload p = FirewallPayload.of(block);
+        assertEquals("web-01", p.serverId());
         assertEquals("AI_COMMANDER", p.blockedBy());
         assertEquals(T0.plusSeconds(3600), p.expiresAt());
+    }
+
+    @Test
+    void anomalyStaysActiveUntilResolved() {
+        AnomalyRecord open = new AnomalyRecord(UUID.randomUUID(), "an-5521", "web-01", AnomalyType.DDOS,
+                Severity.CRITICAL, 812, 500, T0, null);
+        assertTrue(open.isActive());
+
+        AnomalyRecord closed = open.resolve(T0.plusSeconds(120));
+        assertFalse(closed.isActive());
+        assertThrows(ValidationException.class, () -> open.resolve(T0.minusSeconds(1)));
     }
 
     @Test

@@ -20,6 +20,8 @@ import java.util.UUID;
 public interface ShieldModule {
 
     // ---- Used by the AI (mirrors ShieldService in proto/aegisops/v1/shield.proto) ----
+    // Idempotency: each idempotencyKey is saved in table processed_request (key, operation, result, created_at).
+    // A key seen before = the stored result is returned and nothing is done twice (no second block, audit line or event).
 
     /**
      * Blocks an IP on a server, at the AI's request.

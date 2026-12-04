@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>shield-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>shield-dal-jpa</artifactId>
+    <packaging>jar</packaging>
+    <name>shield-dal-jpa</name>
+
+    <!-- DAL implementation (the "plug"): implements the shield-dal-api interfaces with JPA on PostgreSQL shield_db.
+         Owns the Flyway scripts (src/main/resources/db/migration). Only shield-app depends on it, to assemble. -->
+    <dependencies>
+        <!-- The interfaces we implement (brings shield-infra and core-infra along) -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-dal-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- JPA (Hibernate) + Spring Data repositories -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+
+        <!-- Flyway runs db/migration/V*.sql at startup; the second jar teaches it PostgreSQL -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
+        <!-- The PostgreSQL driver: only needed when the app runs, not to compile -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
