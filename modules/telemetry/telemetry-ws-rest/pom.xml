@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>telemetry-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>telemetry-ws-rest</artifactId>
+    <packaging>jar</packaging>
+    <name>telemetry-ws-rest</name>
+
+    <!-- TIER 1 (Presentation): REST under /api/v1, X-API-Key filter, problem+json errors.
+         Depends ONLY on the facade (telemetry-service-api): never on service-impl or a DAL. -->
+    <dependencies>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-service-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

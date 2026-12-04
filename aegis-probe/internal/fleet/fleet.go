@@ -1,0 +1,348 @@
+// Package fleet is the probe's business layer: the simulated servers, their metrics and traffic, and the chaos
+// injected into them. It knows nothing about gRPC or Kafka.
+package fleet
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Chaos types, same names as the ChaosType enum of probe.proto.
+const (
+	CPUSpike         = "CPU_SPIKE"
+	MemoryLeak       = "MEMORY_LEAK"
+	LatencyInjection = "LATENCY_INJECTION"
+	DDoSFlood        = "DDOS_FLOOD"
+	Crash            = "CRASH"
+)
+
+// Server statuses, same values as the contracts.
+const (
+	StatusUp       = "UP"
+	StatusDegraded = "DEGRADED"
+	StatusDown     = "DOWN"
+	StatusIsolated = "ISOLATED"
+)
+
+var (
+	ErrUnknownServer = errors.New("unknown server")
+	ErrChaosRunning  = errors.New("chaos already running on this server")
+	ErrUnknownChaos  = errors.New("unknown chaos")
+	ErrBadChaos      = errors.New("invalid chaos request")
+)
+
+// restartDowntime is how long a restarted server stays DOWN.
+const restartDowntime = 3 * time.Second
+
+type Server struct {
+	ID          string
+	Name        string
+	Zone        string
+	BaselineCPU float64
+	BaselineMem float64
+	Isolated    bool
+	DownUntil   time.Time // restart in progress
+}
+
+type Chaos struct {
+	ID          string
+	ScenarioID  string
+	ServerID    string
+	Type        string
+	Intensity   float64 // 0..1
+	AttackerIPs []string
+	StartedAt   time.Time
+	Until       time.Time // zero = until StopChaos
+}
+
+// Metric is one TelemetryMetric / MetricSample.
+type Metric struct {
+	ServerID       string
+	At             time.Time
+	CPUPercent     float64
+	MemPercent     float64
+	LatencyMs      float64
+	ErrorRate      float64
+	RequestsPerSec int
+	Status         string
+}
+
+type IPCount struct {
+	IP       string
+	Requests int
+}
+
+// Traffic is one TrafficSample: requests per source IP over a 1 s window.
+type Traffic struct {
+	ServerID    string
+	WindowStart time.Time
+	BySourceIP  []IPCount
+}
+
+// Fleet holds the simulated servers. Safe for concurrent use (gRPC calls + tick loops).
+type Fleet struct {
+	mu      sync.Mutex
+	servers map[string]*Server
+	chaos   map[string]*Chaos // by chaos id
+	nextID  int
+	now     func() time.Time
+	rnd     *rand.Rand
+}
+
+func New() *Fleet {
+	return &Fleet{
+		servers: map[string]*Server{},
+		chaos:   map[string]*Chaos{},
+		nextID:  1,
+		now:     time.Now,
+		rnd:     rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())),
+	}
+}
+
+// Register adds a server, or updates it if already there (RegisterServer is idempotent).
+func (f *Fleet) Register(s Server) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if old, ok := f.servers[s.ID]; ok {
+		s.Isolated, s.DownUntil = old.Isolated, old.DownUntil
+	}
+	f.servers[s.ID] = &s
+}
+
+// Deregister removes a server and its chaos.
+func (f *Fleet) Deregister(serverID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.servers[serverID]; !ok {
+		return ErrUnknownServer
+	}
+	delete(f.servers, serverID)
+	for id, c := range f.chaos {
+		if c.ServerID == serverID {
+			delete(f.chaos, id)
+		}
+	}
+	return nil
+}
+
+// StartChaos starts a chaos on a server and returns its id (c-1, c-2...). At most one chaos per server.
+func (f *Fleet) StartChaos(c Chaos, durationS int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.servers[c.ServerID]; !ok {
+		return "", fmt.Errorf("%w: %s", ErrUnknownServer, c.ServerID)
+	}
+	if c.Intensity < 0 || c.Intensity > 1 || durationS < 0 {
+		return "", fmt.Errorf("%w: intensity must be 0..1, duration >= 0", ErrBadChaos)
+	}
+	if c.Type == DDoSFlood && len(c.AttackerIPs) == 0 {
+		return "", fmt.Errorf("%w: DDOS_FLOOD needs attacker ips", ErrBadChaos)
+	}
+	if active := f.activeOn(c.ServerID); active != nil {
+		return "", fmt.Errorf("%w: %s (%s)", ErrChaosRunning, c.ServerID, active.ID)
+	}
+	c.ID = fmt.Sprintf("c-%d", f.nextID)
+	f.nextID++
+	c.StartedAt = f.now()
+	if durationS > 0 {
+		c.Until = c.StartedAt.Add(time.Duration(durationS) * time.Second)
+	}
+	f.chaos[c.ID] = &c
+	return c.ID, nil
+}
+
+func (f *Fleet) StopChaos(chaosID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.chaos[chaosID]; !ok {
+		return fmt.Errorf("%w: %s", ErrUnknownChaos, chaosID)
+	}
+	delete(f.chaos, chaosID)
+	return nil
+}
+
+// Restart takes the server DOWN for a few seconds and clears its chaos (a fresh process). Isolation is kept.
+func (f *Fleet) Restart(serverID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.servers[serverID]
+	if !ok {
+		return ErrUnknownServer
+	}
+	s.DownUntil = f.now().Add(restartDowntime)
+	for id, c := range f.chaos {
+		if c.ServerID == serverID {
+			delete(f.chaos, id)
+		}
+	}
+	return nil
+}
+
+// SetIsolation cuts (or restores) the server from the network: an isolated server receives no traffic.
+func (f *Fleet) SetIsolation(serverID string, isolated bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.servers[serverID]
+	if !ok {
+		return ErrUnknownServer
+	}
+	s.Isolated = isolated
+	return nil
+}
+
+func (f *Fleet) Snapshot(serverID string) (Metric, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.servers[serverID]
+	if !ok {
+		return Metric{}, ErrUnknownServer
+	}
+	f.expire()
+	return f.metric(s, f.now()), nil
+}
+
+// Metrics returns one sample per server (all servers if serverID is empty), sorted by server id.
+func (f *Fleet) Metrics(serverID string) []Metric {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.expire()
+	now := f.now()
+	var out []Metric
+	for _, s := range f.sorted() {
+		if serverID == "" || s.ID == serverID {
+			out = append(out, f.metric(s, now))
+		}
+	}
+	return out
+}
+
+// TrafficSamples returns the last second of traffic of every server, sorted by server id.
+func (f *Fleet) TrafficSamples() []Traffic {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.expire()
+	now := f.now()
+	window := now.Truncate(time.Second).Add(-time.Second)
+	var out []Traffic
+	for _, s := range f.sorted() {
+		out = append(out, Traffic{ServerID: s.ID, WindowStart: window, BySourceIP: f.traffic(s, now)})
+	}
+	return out
+}
+
+// ---- simulation (caller holds the lock) ----
+
+func (f *Fleet) activeOn(serverID string) *Chaos {
+	for _, c := range f.chaos {
+		if c.ServerID == serverID {
+			return c
+		}
+	}
+	return nil
+}
+
+// expire drops the chaos whose duration is over.
+func (f *Fleet) expire() {
+	now := f.now()
+	for id, c := range f.chaos {
+		if !c.Until.IsZero() && !now.Before(c.Until) {
+			delete(f.chaos, id)
+		}
+	}
+}
+
+func (f *Fleet) sorted() []*Server {
+	out := make([]*Server, 0, len(f.servers))
+	for _, s := range f.servers {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+func (f *Fleet) noise(amplitude float64) float64 { return (f.rnd.Float64()*2 - 1) * amplitude }
+
+// traffic: a few normal clients, plus the attackers when a DDoS hits a reachable server.
+func (f *Fleet) traffic(s *Server, now time.Time) []IPCount {
+	if s.Isolated || now.Before(s.DownUntil) {
+		return []IPCount{}
+	}
+	out := []IPCount{
+		{IP: "10.0.0.15", Requests: 40 + f.rnd.IntN(20)},
+		{IP: "10.0.0.22", Requests: 30 + f.rnd.IntN(20)},
+		{IP: "10.0.1.7", Requests: 20 + f.rnd.IntN(10)},
+	}
+	if c := f.activeOn(s.ID); c != nil && c.Type == DDoSFlood {
+		// intensity 0.8 → about 800 req/s per attacker, far above shield-engine's 500 threshold
+		perIP := 100 + c.Intensity*900
+		for _, ip := range c.AttackerIPs {
+			out = append(out, IPCount{IP: ip, Requests: int(perIP + f.noise(perIP*0.1))})
+		}
+	}
+	return out
+}
+
+func (f *Fleet) metric(s *Server, now time.Time) Metric {
+	m := Metric{
+		ServerID:   s.ID,
+		At:         now,
+		CPUPercent: s.BaselineCPU + f.noise(5),
+		MemPercent: s.BaselineMem + f.noise(3),
+		LatencyMs:  40 + f.noise(10),
+		ErrorRate:  0.002 + f.rnd.Float64()*0.003,
+		Status:     StatusUp,
+	}
+	for _, ip := range f.traffic(s, now) {
+		m.RequestsPerSec += ip.Requests
+	}
+
+	switch {
+	case now.Before(s.DownUntil):
+		return down(m)
+	case s.Isolated:
+		m.Status, m.LatencyMs, m.ErrorRate = StatusIsolated, 0, 0
+		return clamp(m)
+	}
+
+	if c := f.activeOn(s.ID); c != nil {
+		i := c.Intensity
+		switch c.Type {
+		case CPUSpike:
+			m.CPUPercent += i * 70
+		case MemoryLeak:
+			// grows with time: +1% per second at full intensity
+			m.MemPercent += i * now.Sub(c.StartedAt).Seconds()
+		case LatencyInjection:
+			m.LatencyMs += i * 2000
+		case DDoSFlood:
+			m.CPUPercent += i * 55
+			m.LatencyMs += i * 1500
+			m.ErrorRate += i * 0.3
+		case Crash:
+			return down(m)
+		}
+	}
+	m = clamp(m)
+	if m.CPUPercent > 90 || m.MemPercent > 90 || m.LatencyMs > 1000 || m.ErrorRate > 0.1 {
+		m.Status = StatusDegraded
+	}
+	return m
+}
+
+func down(m Metric) Metric {
+	m.Status, m.CPUPercent, m.LatencyMs, m.ErrorRate, m.RequestsPerSec = StatusDown, 0, 0, 1, 0
+	return clamp(m)
+}
+
+func clamp(m Metric) Metric {
+	m.CPUPercent = math.Max(0, math.Min(100, m.CPUPercent))
+	m.MemPercent = math.Max(0, math.Min(100, m.MemPercent))
+	m.LatencyMs = math.Max(0, m.LatencyMs)
+	m.ErrorRate = math.Max(0, math.Min(1, m.ErrorRate))
+	return m
+}
