@@ -66,7 +66,9 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - run: ./mvnw -B -ntp -pl core,modules -amd verify
+      # aegis-proto (generated gRPC stubs) is a dependency, not a dependent, so -amd does not pull it in:
+      # list it, or telemetry-dal-grpc cannot resolve it on a fresh runner.
+      - run: ./mvnw -B -ntp -pl aegis-proto,core,modules -amd verify
 
   java:
     name: java (${{ matrix.module }})
