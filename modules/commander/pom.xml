@@ -19,7 +19,9 @@
         <module>commander-dal-api</module>       <!-- tier 3 contract: repository interfaces -->
         <module>commander-dal-jpa</module>       <!-- tier 3 implementation: JPA + Flyway -> commander_db -->
         <module>commander-service-impl</module>  <!-- tier 2: CRUD services, business services, CommanderModuleImpl -->
+        <module>commander-ws-kafka</module>      <!-- tier 1: listens to aegis.alerts.critical -->
+        <module>commander-ws-rest</module>       <!-- tier 1: /api/v1/incidents, /runbooks, /postmortems -->
     </modules>
     <!-- Reserved slots, added when needed: commander-dal-grpc, commander-dal-messaging,
-         commander-service-grpc-cli, commander-ws-rest, commander-ws-grpc, commander-ws-kafka -->
+         commander-service-grpc-cli, commander-ws-grpc -->
 </project>

@@ -1,7 +1,9 @@
 package io.aegisops.commander;
 
+import io.aegisops.commander.infra.ActionType;
 import io.aegisops.commander.infra.Incident;
 import io.aegisops.commander.infra.IncidentStatus;
+import io.aegisops.commander.infra.RemediationStep;
 import io.aegisops.commander.infra.Runbook;
 import io.aegisops.commander.infra.event.AnomalyAlert;
 import io.aegisops.commander.service.api.CommanderModule;
@@ -27,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Hibernate validates the entities, and the facade works end to end (service-impl → dal-jpa → PostgreSQL).
  * Catches wiring mistakes (missing bean, bad config) as soon as a new pyramid layer is added to the app.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.kafka.listener.auto-startup=false")   // no Kafka in this test
 @Testcontainers
 class CommanderApplicationTest {
 
@@ -56,18 +58,33 @@ class CommanderApplicationTest {
     }
 
     @Test
-    void theFacadeWorksEndToEnd_fromServiceToPostgres() {
-        AnomalyAlert alert = new AnomalyAlert("an-app-test", "web-01", AnomalyType.DDOS, Severity.CRITICAL,
-                Instant.parse("2026-11-09T14:03:12Z"), "rps_per_ip", 812, 500, List.of("203.0.113.7"));
+    void theBuiltInRunbooksAreLoaded() {
+        assertThat(commander.listRunbooks()).extracting(Runbook::code).containsExactly("RB-01", "RB-02", "RB-03", "RB-04");
+        assertThat(commander.getRunbook("RB-01").title()).isEqualTo("DDoS mitigation");
+    }
+
+    /** Commander's part of the DDoS scenario, from the alert to the human decision, on the real stack. */
+    @Test
+    void ddosAlert_isPlannedWithRb01_waitsForAHuman_thenApproved() {
+        AnomalyAlert alert = new AnomalyAlert("an-app-ddos", "web-01", AnomalyType.DDOS, Severity.CRITICAL,
+                Instant.parse("2026-11-09T14:03:12Z"), "rps_per_ip", 2400, 500,
+                List.of("203.0.113.7", "203.0.113.8", "203.0.113.9"));
 
         Incident opened = commander.openIncident(alert);
         Incident again = commander.openIncident(alert);                      // same alert twice: same incident
-        Runbook runbook = commander.createRunbook("RB-01", "DDoS mitigation", "1. BLOCK_IP  2. VERIFY", "admin");
 
         assertThat(again.id()).isEqualTo(opened.id());
-        assertThat(commander.getIncident(opened.id()).status()).isEqualTo(IncidentStatus.DETECTED);
-        assertThat(commander.getRunbook("RB-01")).isEqualTo(runbook);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM incident WHERE anomaly_id = 'an-app-test'", Integer.class))
+        assertThat(opened.status()).isEqualTo(IncidentStatus.AWAITING_APPROVAL);
+        assertThat(commander.getDecision(opened.id())).get().satisfies(decision -> {
+            assertThat(decision.runbookId()).isEqualTo("RB-01");
+            assertThat(decision.model()).isEqualTo("rules");
+            assertThat(decision.fallbackUsed()).isTrue();
+        });
+        assertThat(commander.listSteps(opened.id())).extracting(RemediationStep::action).containsExactly(
+                ActionType.BLOCK_IP, ActionType.BLOCK_IP, ActionType.BLOCK_IP, ActionType.STOP_CHAOS, ActionType.VERIFY);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM incident WHERE anomaly_id = 'an-app-ddos'", Integer.class))
                 .isEqualTo(1);
+
+        assertThat(commander.approve(opened.id(), "alice.sre").status()).isEqualTo(IncidentStatus.REMEDIATING);
     }
 }

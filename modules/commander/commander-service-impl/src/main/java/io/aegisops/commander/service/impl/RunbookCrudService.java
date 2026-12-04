@@ -25,6 +25,11 @@ class RunbookCrudService {
         return repository.findAll();
     }
 
+    boolean exists(String code) {
+        Checks.notBlank(code, "code");
+        return repository.existsByCode(code);
+    }
+
     /** @throws NotFoundException (404) if no runbook has this code */
     Runbook get(String code) {
         Checks.notBlank(code, "code");

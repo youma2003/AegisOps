@@ -27,6 +27,12 @@
             <artifactId>commander-dal-api</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- The LLM extension API only (RemediationPlanner), never a driver: the app picks llm-rules / llm-ollama -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>llm-service-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <!-- Spring core only (no Boot, no JPA): @Service, injection, @Transactional, DataIntegrityViolationException -->
         <dependency>

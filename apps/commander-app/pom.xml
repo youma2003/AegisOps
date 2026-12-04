@@ -31,7 +31,23 @@
             <artifactId>commander-dal-jpa</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Next: commander-ws-rest, then commander-ws-kafka -->
+        <!-- Entry points: REST API (/api/v1/...) and the listener of aegis.alerts.critical -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>commander-ws-rest</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>commander-ws-kafka</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Driver of the LLM extension: rule-based planner (the fallback). Next: llm-ollama -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>llm-rules</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

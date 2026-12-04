@@ -11,6 +11,8 @@ import io.aegisops.commander.service.api.CommanderModule;
 import io.aegisops.core.infra.Checks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -28,16 +30,19 @@ class CommanderModuleImpl implements CommanderModule {
     private static final Logger log = LoggerFactory.getLogger(CommanderModuleImpl.class);
 
     private final IncidentLifecycleService lifecycle;
+    private final RemediationPlanningService planning;
     private final IncidentCrudService incidents;
     private final RemediationStepCrudService steps;
     private final AiDecisionCrudService decisions;
     private final PostmortemCrudService postmortems;
     private final RunbookCrudService runbooks;
 
-    CommanderModuleImpl(IncidentLifecycleService lifecycle, IncidentCrudService incidents,
-                        RemediationStepCrudService steps, AiDecisionCrudService decisions,
-                        PostmortemCrudService postmortems, RunbookCrudService runbooks) {
+    CommanderModuleImpl(IncidentLifecycleService lifecycle, RemediationPlanningService planning,
+                        IncidentCrudService incidents, RemediationStepCrudService steps,
+                        AiDecisionCrudService decisions, PostmortemCrudService postmortems,
+                        RunbookCrudService runbooks) {
         this.lifecycle = lifecycle;
+        this.planning = planning;
         this.incidents = incidents;
         this.steps = steps;
         this.decisions = decisions;
@@ -47,9 +52,24 @@ class CommanderModuleImpl implements CommanderModule {
 
     // ---- Incidents opened from alerts ----
 
+    /**
+     * Opens the incident (idempotent), then plans it once: a repeated alert returns the incident as it is.
+     * If two instances plan the same incident at the same time, the loser returns the stored state.
+     */
     @Override
     public Incident openIncident(AnomalyAlert alert) {
-        return lifecycle.open(alert);
+        Incident incident = lifecycle.open(alert);
+        boolean toPlan = planning.enabled()
+                && incident.status() == IncidentStatus.DETECTED
+                && decisions.findByIncident(incident.id()).isEmpty();
+        if (!toPlan) {
+            return incident;
+        }
+        try {
+            return planning.plan(incident, alert.suspectIps());
+        } catch (DataIntegrityViolationException | ConcurrencyFailureException planningRace) {
+            return incidents.get(incident.id());
+        }
     }
 
     // ---- Incidents, read by the dashboard ----

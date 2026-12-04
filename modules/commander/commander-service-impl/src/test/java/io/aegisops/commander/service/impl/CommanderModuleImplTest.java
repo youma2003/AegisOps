@@ -8,6 +8,10 @@ import io.aegisops.commander.infra.Postmortem;
 import io.aegisops.commander.infra.RemediationStep;
 import io.aegisops.commander.infra.Runbook;
 import io.aegisops.commander.infra.event.AnomalyAlert;
+import io.aegisops.commander.llm.api.Plan;
+import io.aegisops.commander.llm.api.PlanRequest;
+import io.aegisops.commander.llm.api.PlannedStep;
+import io.aegisops.commander.llm.api.RemediationPlanner;
 import io.aegisops.core.infra.AnomalyType;
 import io.aegisops.core.infra.Severity;
 import io.aegisops.core.infra.error.AegisException;
@@ -53,15 +57,107 @@ class CommanderModuleImplTest {
         commander = build(incidentRows);
     }
 
+    /** Without a planner: incidents stay DETECTED (the planning tests below give one). */
     private CommanderModuleImpl build(InMemoryRepositories.Incidents incidentRepository) {
+        return build(incidentRepository, null);
+    }
+
+    private CommanderModuleImpl build(InMemoryRepositories.Incidents incidentRepository, RemediationPlanner planner) {
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         IncidentCrudService incidents = new IncidentCrudService(incidentRepository);
+        RemediationStepCrudService steps = new RemediationStepCrudService(stepRows);
+        AiDecisionCrudService decisions = new AiDecisionCrudService(decisionRows);
+        RunbookCrudService runbooks = new RunbookCrudService(runbookRows);
         return new CommanderModuleImpl(
-                new IncidentLifecycleService(incidents, Clock.fixed(NOW, ZoneOffset.UTC)),
-                incidents,
-                new RemediationStepCrudService(stepRows),
-                new AiDecisionCrudService(decisionRows),
+                new IncidentLifecycleService(incidents, clock),
+                new RemediationPlanningService(incidents, decisions, steps, runbooks, planner, clock),
+                incidents, steps, decisions,
                 new PostmortemCrudService(postmortemRows),
-                new RunbookCrudService(runbookRows));
+                runbooks);
+    }
+
+    // ------------------------------------------------------------------ planning (with a planner)
+
+    @Nested
+    class Planning {
+
+        /** A planner like the rule-based one: DDoS → RB-01 → block each IP, then verify. */
+        private Plan ddosPlan(PlanRequest request, double confidence) {
+            List<PlannedStep> planned = new java.util.ArrayList<>();
+            request.suspectIps().forEach(ip -> planned.add(new PlannedStep(ActionType.BLOCK_IP, ip)));
+            planned.add(new PlannedStep(ActionType.VERIFY, request.incident().serverKey()));
+            return new Plan("RB-01", "DDoS from " + request.suspectIps().size() + " IPs", confidence, planned,
+                    "test-planner", false, "{}");
+        }
+
+        @Test
+        void criticalAndLowConfidence_waitsForAHuman_withDecisionAndOrderedSteps() {
+            CommanderModuleImpl withPlanner = build(incidentRows, request -> ddosPlan(request, 0.6));
+
+            Incident incident = withPlanner.openIncident(alert("an-plan"));
+
+            assertThat(incident.status()).isEqualTo(IncidentStatus.AWAITING_APPROVAL);
+            assertThat(withPlanner.getDecision(incident.id())).get()
+                    .satisfies(d -> {
+                        assertThat(d.runbookId()).isEqualTo("RB-01");
+                        assertThat(d.confidence()).isEqualTo(0.6);
+                        assertThat(d.model()).isEqualTo("test-planner");
+                    });
+            assertThat(withPlanner.listSteps(incident.id()))
+                    .extracting(RemediationStep::stepOrder, RemediationStep::action, RemediationStep::target)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(1, ActionType.BLOCK_IP, "203.0.113.7"),
+                            org.assertj.core.groups.Tuple.tuple(2, ActionType.BLOCK_IP, "203.0.113.8"),
+                            org.assertj.core.groups.Tuple.tuple(3, ActionType.VERIFY, "web-01"));
+        }
+
+        @Test
+        void highConfidence_isPlanned_withoutAskingAHuman() {
+            Incident incident = build(incidentRows, request -> ddosPlan(request, 0.9)).openIncident(alert("an-sure"));
+
+            assertThat(incident.status()).isEqualTo(IncidentStatus.PLANNED);
+        }
+
+        @Test
+        void noRunbook_escalates_andKeepsTheDecision() {
+            CommanderModuleImpl withPlanner = build(incidentRows,
+                    request -> Plan.escalate("No runbook for DDOS", "test-planner", true));
+
+            Incident incident = withPlanner.openIncident(alert("an-none"));
+
+            assertThat(incident.status()).isEqualTo(IncidentStatus.ESCALATED);
+            assertThat(incident.isClosed()).isTrue();
+            assertThat(withPlanner.listSteps(incident.id())).isEmpty();
+            assertThat(withPlanner.getDecision(incident.id())).get()
+                    .satisfies(d -> assertThat(d.runbookId()).isNull());
+        }
+
+        @Test
+        void theSameAlertTwice_isPlannedOnce() {
+            int[] calls = {0};
+            CommanderModuleImpl withPlanner = build(incidentRows, request -> {
+                calls[0]++;
+                return ddosPlan(request, 0.6);
+            });
+
+            Incident first = withPlanner.openIncident(alert("an-twice"));
+            Incident second = withPlanner.openIncident(alert("an-twice"));
+
+            assertThat(second).isEqualTo(first);
+            assertThat(calls[0]).isEqualTo(1);
+            assertThat(stepRows.rows).hasSize(3);
+            assertThat(decisionRows.rows).hasSize(1);
+        }
+
+        @Test
+        void theWholeHumanLoop_alert_plan_approve() {
+            CommanderModuleImpl withPlanner = build(incidentRows, request -> ddosPlan(request, 0.6));
+            Incident waiting = withPlanner.openIncident(alert("an-loop"));
+
+            Incident approved = withPlanner.approve(waiting.id(), "alice.sre");
+
+            assertThat(approved.status()).isEqualTo(IncidentStatus.REMEDIATING);
+        }
     }
 
     // ------------------------------------------------------------------ openIncident
