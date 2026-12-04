@@ -15,7 +15,10 @@
 
     <modules>
         <module>commander-infra</module>
+        <module>commander-service-api</module>   <!-- the facade: the only way into the module -->
+        <module>commander-dal-api</module>       <!-- tier 3 contract: repository interfaces -->
+        <module>commander-dal-jpa</module>       <!-- tier 3 implementation: JPA + Flyway -> commander_db -->
     </modules>
-    <!-- Reserved slots, added when needed: commander-dal-api, commander-dal-jpa, commander-dal-grpc, commander-dal-messaging,
-         commander-service-api, commander-service-impl, commander-service-grpc-cli, commander-ws-rest, commander-ws-grpc, commander-ws-kafka -->
+    <!-- Reserved slots, added when needed: commander-dal-grpc, commander-dal-messaging,
+         commander-service-impl, commander-service-grpc-cli, commander-ws-rest, commander-ws-grpc, commander-ws-kafka -->
 </project>
