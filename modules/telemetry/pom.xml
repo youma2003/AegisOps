@@ -19,8 +19,9 @@
         <module>telemetry-dal-api</module>
         <module>telemetry-dal-jpa</module>
         <module>telemetry-dal-grpc</module>
+        <module>telemetry-dal-messaging</module>
         <module>telemetry-service-impl</module>
     </modules>
-    <!-- Reserved slots, added when needed: telemetry-dal-messaging,
+    <!-- Reserved slots, added when needed:
          telemetry-service-grpc-cli, telemetry-ws-rest, telemetry-ws-grpc, telemetry-ws-kafka -->
 </project>
