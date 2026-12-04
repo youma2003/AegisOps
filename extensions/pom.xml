@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Extensions (docs/architecture.md, section 3): an API with interchangeable drivers (in drivers/).
+  The modules depend on the API only, never on a driver; the app picks the drivers.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>aegisops</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>aegisops-extensions</artifactId>
+    <packaging>pom</packaging>
+    <name>extensions (APIs)</name>
+
+    <modules>
+        <module>llm-service-api</module>   <!-- M3: RemediationPlanner -->
+    </modules>
+</project>

@@ -22,6 +22,8 @@
         <module>aegis-proto</module>        <!-- shared: Java gRPC stubs from proto/ -->
         <module>core</module>               <!-- shared foundation (Pyramid) -->
         <module>modules</module>            <!-- the 3 pyramids: telemetry (M1), shield (M2), commander (M3) -->
+        <module>extensions</module>         <!-- extension APIs: llm-service-api (M3) -->
+        <module>drivers</module>            <!-- extension drivers: llm-rules, later llm-ollama (M3) -->
         <module>apps</module>               <!-- assembly layer: telemetry-app, shield-app, commander-app -->
         <module>shield-engine</module>      <!-- M2 -->
     </modules>

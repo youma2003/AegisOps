@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.aegisops</groupId>
+        <artifactId>commander-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>commander-service-impl</artifactId>
+    <packaging>jar</packaging>
+    <name>commander-service-impl</name>
+
+    <!-- TIER 2 (Business): CRUD services (one per repository), business services, and CommanderModuleImpl,
+         the implementation of the facade. Depends on the facade and on the DAL CONTRACT only:
+         never on commander-dal-jpa, so the logic is tested without a database (in-memory fakes). -->
+    <dependencies>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>commander-service-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>commander-dal-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- The LLM extension API only (RemediationPlanner), never a driver: the app picks llm-rules / llm-ollama -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>llm-service-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Spring core only (no Boot, no JPA): @Service, injection, @Transactional, DataIntegrityViolationException -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
