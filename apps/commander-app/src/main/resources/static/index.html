@@ -34,6 +34,10 @@
     .s-AWAITING_APPROVAL { background: var(--accent); }
     .s-RESOLVED, .s-COMPENSATED { background: var(--ok); }
     .s-ESCALATED, .s-FAILED, .s-COMPENSATING { background: var(--bad); }
+    .s-PENDING, .s-SKIPPED { background: #9aa3b2; }
+    .s-RUNNING { background: var(--info); }
+    .s-DONE { background: var(--ok); }
+    pre.postmortem { white-space: pre-wrap; background: #f1f3f6; border-radius: 8px; padding: 12px; font: 13px/1.5 Consolas, ui-monospace, monospace; margin: 0; }
     .sev-CRITICAL { color: var(--bad); font-weight: 700; }
     .sev-HIGH { color: var(--warn); font-weight: 700; }
     dl { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0 0 14px; }
@@ -142,8 +146,9 @@
       ${steps.length ? `<table>
         <tr><th>#</th><th>Action</th><th>Target</th><th>Undo</th><th>Status</th></tr>
         ${steps.map(s => `<tr><td>${s.stepOrder}</td><td><b>${esc(s.action)}</b></td><td><code>${esc(s.target)}</code></td>
-          <td>${esc(s.compensationAction ?? "—")}</td><td>${esc(s.status)}</td></tr>`).join("")}
+          <td>${esc(s.compensationAction ?? "—")}</td><td>${badge(s.status)}${s.attempts > 1 ? ` <span class="meta">×${s.attempts}</span>` : ""}</td></tr>`).join("")}
       </table>` : `<div class="empty">No plan.</div>`}
+      <div id="postmortem"></div>
       ${waiting ? `<div class="actions">
         <button class="approve" id="approve">Approve the plan</button>
         <button class="reject" id="reject">Reject (escalate)</button>
@@ -152,6 +157,13 @@
     if (waiting) {
       document.getElementById("approve").onclick = () => decide(id, "approve");
       document.getElementById("reject").onclick = () => decide(id, "reject");
+    }
+    if (incident.closed) {
+      try {
+        const report = await getJson(`${api}/postmortems/${id}`);
+        document.getElementById("postmortem").innerHTML =
+          `<h2 style="margin-top:18px">Post-mortem</h2><pre class="postmortem">${esc(report.markdown)}</pre>`;
+      } catch (e) { /* not written yet */ }
     }
   }
 

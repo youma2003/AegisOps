@@ -27,8 +27,12 @@ Wait until `docker compose -f deploy/docker-compose.yml ps` shows postgres and k
 
 ```powershell
 .\mvnw.cmd -pl apps/commander-app -am package -DskipTests
-java -jar apps\commander-app\target\commander-app-0.0.1-SNAPSHOT.jar
+java -jar apps\commander-app\target\commander-app-0.0.1-SNAPSHOT.jar --aegis.demo.simulated-peers=true
 ```
+
+`--aegis.demo.simulated-peers=true` is the **demo mode**: shield and telemetry are simulated (they only log
+`[SIMULATED shield] block ...`), so the saga can run before their gRPC servers exist. Without it, an approved incident
+stays REMEDIATING (the saga waits for the real shield / telemetry). Say it to the jury.
 
 Ready when the log shows `Loaded 4 built-in runbook(s)` (first start only) and `Started CommanderApplication`.
 
@@ -45,7 +49,11 @@ http://localhost:8084/api/v1/runbooks.
 ```
 
 Within a second the incident appears as **AWAITING APPROVAL**. Click it: runbook RB-01, root cause, the 5-step plan,
-"rules (rule-based fallback) · confidence 0.6". Click **Approve the plan**: the incident goes to **REMEDIATING**.
+"rules (rule-based fallback) · confidence 0.6". Click **Approve the plan**: the incident goes to **REMEDIATING** and
+the **saga** runs the steps live (RUNNING → DONE, one by one), checks the server 3 times (VERIFYING), and closes the
+incident as **RESOLVED** in about 10 s. The **post-mortem** appears under the plan.
+
+Restart the app while a saga is running: at startup it resumes the incident where it stopped (DONE steps are skipped).
 
 ## 5. Show the error handling (optional)
 

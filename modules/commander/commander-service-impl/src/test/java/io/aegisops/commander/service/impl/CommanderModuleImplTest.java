@@ -14,6 +14,8 @@ import io.aegisops.commander.llm.api.PlannedStep;
 import io.aegisops.commander.llm.api.RemediationPlanner;
 import io.aegisops.core.infra.AnomalyType;
 import io.aegisops.core.infra.Severity;
+import io.aegisops.telemetry.infra.MetricSample;
+import io.aegisops.telemetry.infra.ServerStatus;
 import io.aegisops.core.infra.error.AegisException;
 import io.aegisops.core.infra.error.ConflictException;
 import io.aegisops.core.infra.error.NotFoundException;
@@ -54,6 +56,8 @@ class CommanderModuleImplTest {
         decisionRows = new InMemoryRepositories.Decisions();
         postmortemRows = new InMemoryRepositories.Postmortems();
         runbookRows = new InMemoryRepositories.Runbooks();
+        shield = null;                       // the saga is off unless a test wires shield and telemetry
+        telemetry = null;
         commander = build(incidentRows);
     }
 
@@ -62,18 +66,161 @@ class CommanderModuleImplTest {
         return build(incidentRepository, null);
     }
 
+    /** shield / telemetry seen by the saga: null = not wired (the saga is off), set by the saga tests. */
+    FakeServices.FakeShield shield;
+    FakeServices.FakeTelemetry telemetry;
+    SagaRunner sagaRunner;
+
     private CommanderModuleImpl build(InMemoryRepositories.Incidents incidentRepository, RemediationPlanner planner) {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         IncidentCrudService incidents = new IncidentCrudService(incidentRepository);
         RemediationStepCrudService steps = new RemediationStepCrudService(stepRows);
         AiDecisionCrudService decisions = new AiDecisionCrudService(decisionRows);
         RunbookCrudService runbooks = new RunbookCrudService(runbookRows);
+        PostmortemCrudService postmortems = new PostmortemCrudService(postmortemRows);
+        PostmortemWriter writer = new PostmortemWriter(postmortems, decisions, steps, clock);
+        StepActions actions = new StepActions(shield, telemetry);
+        RemediationVerifier verifier = new RemediationVerifier(actions,
+                new RemediationVerifier.Settings(3, 6, 0, 1000, 80, 70, 500), Pause.NONE);
+        RemediationSaga saga = new RemediationSaga(incidents, steps, actions, verifier, writer, clock, 3, 0, Pause.NONE);
+        sagaRunner = new SagaRunner(saga, incidents, new DirectExecutorService());
         return new CommanderModuleImpl(
                 new IncidentLifecycleService(incidents, clock),
                 new RemediationPlanningService(incidents, decisions, steps, runbooks, planner, clock),
-                incidents, steps, decisions,
-                new PostmortemCrudService(postmortemRows),
-                runbooks);
+                incidents, steps, decisions, postmortems, runbooks, sagaRunner, writer);
+    }
+
+    /** A planner like the rule-based one: DDoS → RB-01 → block each IP, then verify. */
+    private static Plan ddosPlan(PlanRequest request, double confidence) {
+        List<PlannedStep> planned = new java.util.ArrayList<>();
+        request.suspectIps().forEach(ip -> planned.add(new PlannedStep(ActionType.BLOCK_IP, ip)));
+        planned.add(new PlannedStep(ActionType.VERIFY, request.incident().serverKey()));
+        return new Plan("RB-01", "DDoS from " + request.suspectIps().size() + " IPs", confidence, planned,
+                "test-planner", false, "{}");
+    }
+
+    private static MetricSample metrics(int requestsPerSec) {
+        return new MetricSample("web-01", NOW, 30, 40, 50, 0.0, requestsPerSec, ServerStatus.UP);
+    }
+
+    // ------------------------------------------------------------------ the saga (with fake shield and telemetry)
+
+    @Nested
+    class Saga {
+
+        final FakeServices.Calls calls = new FakeServices.Calls();
+        CommanderModuleImpl withSaga;
+
+        @BeforeEach
+        void wireShieldAndTelemetry() {
+            shield = new FakeServices.FakeShield(calls);
+            telemetry = new FakeServices.FakeTelemetry(calls);
+            telemetry.metrics = server -> metrics(200);                  // healthy traffic after the blocks
+            withSaga = build(incidentRows, request -> ddosPlan(request, 0.6));
+        }
+
+        @Test
+        void approve_runsTheSaga_blocksEachIp_verifies_resolves_andWritesThePostmortem() {
+            Incident waiting = withSaga.openIncident(alert("an-saga"));
+
+            withSaga.approve(waiting.id(), "alice.sre");
+
+            Incident resolved = withSaga.getIncident(waiting.id());
+            assertThat(resolved.status()).isEqualTo(IncidentStatus.RESOLVED);
+            assertThat(resolved.resolvedAt()).isEqualTo(NOW);
+            assertThat(calls.log).containsExactly(
+                    "BLOCK_IP 203.0.113.7 key=" + waiting.id() + "-1",
+                    "BLOCK_IP 203.0.113.8 key=" + waiting.id() + "-2",
+                    "METRICS web-01", "METRICS web-01", "METRICS web-01");
+            assertThat(withSaga.listSteps(waiting.id())).extracting(RemediationStep::status)
+                    .containsOnly(io.aegisops.commander.infra.StepStatus.DONE);
+            assertThat(withSaga.getPostmortem(waiting.id()).markdown())
+                    .contains("# Post-mortem: DDOS on web-01", "RESOLVED", "RB-01", "BLOCK_IP", "203.0.113.8", "resolved");
+        }
+
+        @Test
+        void aPlanThatNeedsNoHuman_runsAtOnce() {
+            CommanderModuleImpl sure = build(incidentRows, request -> ddosPlan(request, 0.9));
+
+            Incident incident = sure.openIncident(alert("an-sure"));
+
+            assertThat(sure.getIncident(incident.id()).status()).isEqualTo(IncidentStatus.RESOLVED);
+        }
+
+        @Test
+        void aStepThatFails3Times_isCompensated_inReverseOrder() {
+            shield.failingIps.add("203.0.113.8");
+            Incident waiting = withSaga.openIncident(alert("an-fail"));
+
+            withSaga.approve(waiting.id(), "alice.sre");
+
+            assertThat(withSaga.getIncident(waiting.id()).status()).isEqualTo(IncidentStatus.COMPENSATED);
+            assertThat(calls.log).containsExactly(
+                    "BLOCK_IP 203.0.113.7 key=" + waiting.id() + "-1",
+                    "BLOCK_IP 203.0.113.8 key=" + waiting.id() + "-2",
+                    "BLOCK_IP 203.0.113.8 key=" + waiting.id() + "-2",      // same key: shield runs it once
+                    "BLOCK_IP 203.0.113.8 key=" + waiting.id() + "-2",
+                    "UNBLOCK_IP 203.0.113.7 key=" + waiting.id() + "-1-undo");
+            List<RemediationStep> steps = withSaga.listSteps(waiting.id());
+            assertThat(steps.get(0).status()).isEqualTo(io.aegisops.commander.infra.StepStatus.COMPENSATED);
+            assertThat(steps.get(1).status()).isEqualTo(io.aegisops.commander.infra.StepStatus.FAILED);
+            assertThat(steps.get(1).attempts()).isEqualTo(3);
+            assertThat(steps.get(2).status()).isEqualTo(io.aegisops.commander.infra.StepStatus.PENDING);
+            assertThat(withSaga.getPostmortem(waiting.id()).markdown()).contains("COMPENSATED", "failed after 3 attempts");
+        }
+
+        @Test
+        void aFailedVerification_undoesEveryBlock_lastFirst() {
+            telemetry.metrics = server -> metrics(5000);                 // the attack goes on
+            Incident waiting = withSaga.openIncident(alert("an-verify"));
+
+            withSaga.approve(waiting.id(), "alice.sre");
+
+            assertThat(withSaga.getIncident(waiting.id()).status()).isEqualTo(IncidentStatus.COMPENSATED);
+            assertThat(calls.log).filteredOn(c -> c.startsWith("METRICS")).hasSize(6);
+            assertThat(calls.log).filteredOn(c -> c.startsWith("UNBLOCK")).containsExactly(
+                    "UNBLOCK_IP 203.0.113.8 key=" + waiting.id() + "-2-undo",
+                    "UNBLOCK_IP 203.0.113.7 key=" + waiting.id() + "-1-undo");
+            assertThat(withSaga.getPostmortem(waiting.id()).markdown()).contains("Verification failed");
+        }
+
+        @Test
+        void anUndoThatFailsToo_escalatesToAHuman() {
+            telemetry.metrics = server -> metrics(5000);
+            shield.failingUnblocks.add("203.0.113.7");
+            Incident waiting = withSaga.openIncident(alert("an-undo"));
+
+            withSaga.approve(waiting.id(), "alice.sre");
+
+            Incident escalated = withSaga.getIncident(waiting.id());
+            assertThat(escalated.status()).isEqualTo(IncidentStatus.ESCALATED);
+            assertThat(escalated.isClosed()).isTrue();
+            assertThat(withSaga.getPostmortem(waiting.id()).markdown()).contains("escalated to a human");
+        }
+
+        @Test
+        void afterARestart_theSagaResumes_andSkipsTheDoneSteps() {
+            Incident waiting = withSaga.openIncident(alert("an-resume"));
+            Incident remediating = incidentRows.save(waiting.moveTo(IncidentStatus.REMEDIATING, NOW));
+            RemediationStep first = stepRows.findByIncidentId(remediating.id()).get(0);
+            stepRows.save(first.withAttempt().withStatus(io.aegisops.commander.infra.StepStatus.DONE));  // done before the crash
+
+            sagaRunner.resumeInterruptedSagas();
+
+            assertThat(withSaga.getIncident(remediating.id()).status()).isEqualTo(IncidentStatus.RESOLVED);
+            assertThat(calls.log).filteredOn(c -> c.startsWith("BLOCK_IP"))
+                    .containsExactly("BLOCK_IP 203.0.113.8 key=" + remediating.id() + "-2");
+        }
+
+        @Test
+        void reject_executesNothing_andWritesWhy() {
+            Incident waiting = withSaga.openIncident(alert("an-no"));
+
+            withSaga.reject(waiting.id(), "alice.sre");
+
+            assertThat(calls.log).isEmpty();
+            assertThat(withSaga.getPostmortem(waiting.id()).markdown()).contains("ESCALATED", "rejected by alice.sre");
+        }
     }
 
     // ------------------------------------------------------------------ planning (with a planner)
@@ -81,14 +228,6 @@ class CommanderModuleImplTest {
     @Nested
     class Planning {
 
-        /** A planner like the rule-based one: DDoS → RB-01 → block each IP, then verify. */
-        private Plan ddosPlan(PlanRequest request, double confidence) {
-            List<PlannedStep> planned = new java.util.ArrayList<>();
-            request.suspectIps().forEach(ip -> planned.add(new PlannedStep(ActionType.BLOCK_IP, ip)));
-            planned.add(new PlannedStep(ActionType.VERIFY, request.incident().serverKey()));
-            return new Plan("RB-01", "DDoS from " + request.suspectIps().size() + " IPs", confidence, planned,
-                    "test-planner", false, "{}");
-        }
 
         @Test
         void criticalAndLowConfidence_waitsForAHuman_withDecisionAndOrderedSteps() {
