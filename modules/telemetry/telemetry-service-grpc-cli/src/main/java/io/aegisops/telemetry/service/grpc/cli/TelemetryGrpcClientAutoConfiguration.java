@@ -14,6 +14,7 @@ import io.grpc.ManagedChannelBuilder;
 import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -35,7 +36,12 @@ import java.time.Duration;
 @ConditionalOnMissingBean(TelemetryModule.class)
 public class TelemetryGrpcClientAutoConfiguration {
 
-    @Bean(destroyMethod = "shutdownNow")
+    /**
+     * defaultCandidate = false: the channel is this client's plumbing, not a bean for anyone asking for "a ManagedChannel".
+     * Without it, an app holding another gRPC client (commander also has shield's, which injects ManagedChannel by type)
+     * finds two channels and fails to start. Only our own bean below receives it, by name.
+     */
+    @Bean(destroyMethod = "shutdownNow", defaultCandidate = false)
     ManagedChannel telemetryChannel(@Value("${aegis.telemetry.grpc.address:localhost:9191}") String address,
                                     @Value("${aegis.grpc.internal-token:}") String internalToken) {
         return ManagedChannelBuilder.forTarget(address)
@@ -45,7 +51,7 @@ public class TelemetryGrpcClientAutoConfiguration {
     }
 
     @Bean
-    TelemetryModule telemetryModule(ManagedChannel telemetryChannel,
+    TelemetryModule telemetryModule(@Qualifier("telemetryChannel") ManagedChannel telemetryChannel,
                                     @Value("${aegis.telemetry.grpc.deadline-ms:5000}") long deadlineMs) {
         return new GrpcTelemetryModule(InfraControlServiceGrpc.newBlockingStub(telemetryChannel),
                 Duration.ofMillis(deadlineMs));

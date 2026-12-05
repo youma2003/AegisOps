@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AegisOps · live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Served by docs/demo/demo_proxy.py: polls telemetry-app and commander-app every second. Demo tool only. -->
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171e26; --line: #2a3440; --text: #e6edf3; --muted: #8b98a5;
+    --up: #3fb950; --warn: #d29922; --down: #f85149; --iso: #a371f7; --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 18px; padding: 12px 22px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .3px; }
+  header h1 span { color: var(--accent); }
+  .conn { display: flex; gap: 14px; margin-left: auto; color: var(--muted); font-size: 13px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 5px; }
+  .dot.ok { background: var(--up); } .dot.ko { background: var(--down); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; padding: 18px 22px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .fleet { display: flex; align-items: center; gap: 10px; }
+  .tier { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .arrow { color: var(--muted); font-size: 20px; }
+  .card { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 8px; padding: 10px 12px; background: #121820; transition: border-color .3s; }
+  .card.UP { border-left-color: var(--up); } .card.DEGRADED { border-left-color: var(--warn); }
+  .card.DOWN { border-left-color: var(--down); } .card.ISOLATED { border-left-color: var(--iso); }
+  .card.DEGRADED { box-shadow: 0 0 0 1px rgba(210,153,34,.35); }
+  .card .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .card .key { font-weight: 600; font-size: 15px; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 10px; background: #2a3440; }
+  .badge.UP { color: var(--up); } .badge.DEGRADED { color: var(--warn); } .badge.DOWN { color: var(--down); } .badge.ISOLATED { color: var(--iso); }
+  .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+  .nums b { display: block; font-size: 15px; } .nums small { color: var(--muted); font-size: 11px; }
+  svg.spark { width: 100%; height: 34px; display: block; }
+  .legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 4px; }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  button { background: #21262d; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.go { background: #8e1519; border-color: #b62324; } button.ok { background: #196c2e; border-color: #2ea043; }
+  button.small { padding: 2px 8px; font-size: 12px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .muted { color: var(--muted); } .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+  .inc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .inc-status { font-weight: 700; } .AWAITING_APPROVAL { color: var(--warn); } .REMEDIATING { color: var(--accent); }
+  .RESOLVED { color: var(--up); } .FAILED, .ESCALATED, .COMPENSATED { color: var(--down); }
+  .steps { list-style: none; margin: 10px 0 0; padding: 0; }
+  .steps li { display: flex; gap: 10px; padding: 5px 0; }
+  .steps .ic { width: 18px; text-align: center; }
+  .why { background: #121820; border-radius: 6px; padding: 8px 10px; margin-top: 8px; font-size: 13px; }
+  .log { max-height: 240px; overflow: auto; font-size: 12.5px; }
+  .log div { padding: 3px 0; border-top: 1px dashed #222b35; }
+  .log time { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
+  .right { display: flex; flex-direction: column; gap: 18px; }
+  .left { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .err { color: var(--down); font-size: 12px; min-height: 16px; }
+  .pipe { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 24px 1fr 24px 1fr 24px 1fr; align-items: stretch; }
+  .pipe .ar { align-self: center; text-align: center; color: var(--muted); font-size: 20px; }
+  .stage { border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 8px; padding: 8px 12px; background: #121820; transition: all .3s; min-height: 84px; }
+  .stage .who { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+  .stage .what { margin-top: 4px; font-size: 13.5px; }
+  .stage .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stage.hot { border-top-color: var(--warn); box-shadow: 0 0 0 1px rgba(210,153,34,.35); }
+  .stage.act { border-top-color: var(--accent); box-shadow: 0 0 0 1px rgba(88,166,255,.35); }
+  .stage.done { border-top-color: var(--up); }
+  .stage.warn { border-top-color: var(--down); }
+  .kv { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .kv:first-child { border-top: 0; }
+  .hist { max-height: 210px; overflow: auto; }
+  .hist .h { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .hist .h:hover { background: #1d2631; } .hist .h.sel { background: #1f2d3d; outline: 1px solid var(--accent); }
+  .hist .h .s { font-weight: 600; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Aegis<span>Ops</span> · live DDoS defence</h1>
+  <div class="conn">
+    <span><i class="dot" id="c-tel"></i>telemetry (M1)</span>
+    <span><i class="dot" id="c-shd"></i>shield (M2)</span>
+    <span><i class="dot" id="c-cmd"></i>commander (M3)</span>
+    <span id="clock" class="mono"></span>
+  </div>
+</header>
+<main>
+  <section class="pipe">
+    <div class="stage" id="st-probe"><div class="who">① Probe + telemetry · M1</div><div class="what" id="pv-probe">…</div><div class="sub" id="ps-probe"></div></div>
+    <div class="ar">→</div>
+    <div class="stage" id="st-shield"><div class="who">② Shield detection · M2</div><div class="what" id="pv-shield">…</div><div class="sub" id="ps-shield"></div></div>
+    <div class="ar">→</div>
+    <div class="stage" id="st-cmd"><div class="who">③ Commander decides · M3</div><div class="what" id="pv-cmd">…</div><div class="sub" id="ps-cmd"></div></div>
+    <div class="ar">→</div>
+    <div class="stage" id="st-act"><div class="who">④ Actions · shield blocks, telemetry stops</div><div class="what" id="pv-act">…</div><div class="sub" id="ps-act"></div></div>
+  </section>
+  <div class="left">
+    <section>
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <h2>Fleet · live metrics (probe → telemetry)</h2>
+        <button class="small" id="reset" onclick="resetFleet()" title="Stop every chaos, reintegrate isolated servers, restart down ones">↺ Reset fleet</button>
+      </div>
+      <div class="fleet" id="fleet"></div>
+      <div class="legend" style="margin-top:10px"><span><i style="background:var(--accent)"></i>requests / s</span><span><i style="background:var(--warn)"></i>CPU %</span><span class="muted">· last 60 s</span></div>
+    </section>
+    <section>
+      <h2>Chaos scenarios (start an attack)</h2>
+      <div id="scenarios"></div>
+      <div class="err" id="chaos-err"></div>
+    </section>
+    <section>
+      <h2>Shield (M2) · rule, alerts, blocklist</h2>
+      <div id="shield"><span class="muted">Not connected: start the proxy with AEGIS_ADMIN_PASSWORD (shield-app's admin password).</span></div>
+    </section>
+  </div>
+  <div class="right">
+    <section>
+      <h2>Incident (shield detects → commander remediates)</h2>
+      <div id="incident"><span class="muted">No incident yet. Start the DDoS.</span></div>
+      <div class="err" id="inc-err"></div>
+    </section>
+    <section>
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <h2>Incident history</h2>
+        <button class="small" id="follow" onclick="pinned = null; tick()" style="display:none">Follow latest</button>
+      </div>
+      <div class="hist" id="history"><span class="muted">None yet.</span></div>
+    </section>
+    <section>
+      <h2>Timeline</h2>
+      <div class="log" id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const T = "/telemetry/api/v1", C = "/commander/api/v1", S = "/shield/api/v1";
+// What the pipeline strip reads, filled by the refresh functions
+const state = {fleet: [], scenarios: [], latest: null, latestSteps: [], latestDecision: null,
+               shield: {ok: false, rule: null, stats: null, anomalies: [], blocks: []}};
+const HISTORY = 60;
+const hist = {};            // serverKey -> [{rps, cpu}]
+const lastStatus = {};      // serverKey -> status, for the timeline
+const lastInc = {};         // incident id -> "status|steps", for the timeline
+let busy = false;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, opts);
+  const text = await r.text();
+  const body = text ? JSON.parse(text) : null;
+  if (!r.ok) throw new Error(body?.detail || body?.title || ("HTTP " + r.status));
+  return body;
+}
+
+function log(msg) {
+  const d = document.createElement("div");
+  d.innerHTML = `<time>${new Date().toLocaleTimeString()}</time>${msg}`;
+  $("log").prepend(d);
+}
+
+function spark(points, key, max, color) {
+  if (points.length < 2) return "";
+  const w = 300, h = 34;
+  const step = w / (HISTORY - 1), off = (HISTORY - points.length) * step;
+  const pts = points.map((p, i) => `${(off + i * step).toFixed(1)},${(h - 2 - Math.min(p[key] / max, 1) * (h - 4)).toFixed(1)}`).join(" ");
+  return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6"/>`;
+}
+
+function tierOf(key) { return key.startsWith("lb") ? 0 : key.startsWith("web") ? 1 : key.startsWith("db") ? 2 : 1; }
+
+async function refreshFleet() {
+  let servers;
+  try { servers = await api(`${T}/servers`); $("c-tel").className = "dot ok"; }
+  catch { $("c-tel").className = "dot ko"; return; }
+  const metrics = await Promise.all(servers.map(s => api(`${T}/servers/${encodeURIComponent(s.serverKey)}/metrics`).catch(() => null)));
+  const byKey = Object.fromEntries(servers.map((s, i) => [s.serverKey, metrics[i]]));   // before sorting
+  state.fleet = servers.map(s => ({key: s.serverKey, status: byKey[s.serverKey]?.status || s.status,
+                                    rps: byKey[s.serverKey]?.requestsPerSec ?? 0}));
+  const tiers = [[], [], []];
+  [...servers].sort((a, b) => a.serverKey.localeCompare(b.serverKey)).forEach(s => {
+    const m = byKey[s.serverKey];
+    const status = m?.status || s.status;
+    const h = (hist[s.serverKey] ||= []);
+    if (m) { h.push({rps: m.requestsPerSec, cpu: m.cpuPercent}); if (h.length > HISTORY) h.shift(); }
+    if (lastStatus[s.serverKey] && lastStatus[s.serverKey] !== status)
+      log(`<b>${esc(s.serverKey)}</b> ${esc(lastStatus[s.serverKey])} → <span class="badge ${esc(status)}">${esc(status)}</span>`);
+    lastStatus[s.serverKey] = status;
+    const maxRps = Math.max(300, ...h.map(p => p.rps));
+    tiers[tierOf(s.serverKey)].push(`
+      <div class="card ${esc(status)}">
+        <div class="top"><span class="key">${esc(s.serverKey)}</span><span class="badge ${esc(status)}">${esc(status)}</span></div>
+        <div class="muted" style="font-size:12px">${esc(s.name)} · ${esc(s.zone)}</div>
+        <div class="nums">
+          <div><b>${m ? m.requestsPerSec : "–"}</b><small>req/s</small></div>
+          <div><b>${m ? m.cpuPercent.toFixed(0) + "%" : "–"}</b><small>CPU</small></div>
+          <div><b>${m ? m.latencyMs.toFixed(0) : "–"}</b><small>ms</small></div>
+          <div><b>${m ? (m.errorRate * 100).toFixed(0) + "%" : "–"}</b><small>errors</small></div>
+        </div>
+        <svg class="spark" viewBox="0 0 300 34" preserveAspectRatio="none">${spark(h, "rps", maxRps, "var(--accent)")}${spark(h, "cpu", 100, "var(--warn)")}</svg>
+        <div style="text-align:right;margin-top:4px"><button class="small" onclick="stopChaos('${esc(s.serverKey)}')">Stop chaos</button></div>
+      </div>`);
+  });
+  $("fleet").innerHTML = tiers.filter(t => t.length).map(t => `<div class="tier">${t.join("")}</div>`).join('<div class="arrow">→</div>');
+}
+
+async function loadScenarios() {
+  try {
+    const list = await api(`${T}/chaos/scenarios`);
+    state.scenarios = list;
+    $("scenarios").innerHTML = list.map(s => `
+      <div class="row">
+        <div><b>${esc(s.name)}</b> <span class="muted mono">${esc(s.type)} · intensity ${esc(s.intensity)}${s.attackerIps?.length ? " · from " + s.attackerIps.map(esc).join(", ") : ""}</span></div>
+        <button class="${s.type === "DDOS_FLOOD" ? "go" : ""}" data-name="${esc(s.name)}" onclick="startChaos(this.dataset.name)">▶ Start</button>
+      </div>`).join("");
+  } catch (e) { setTimeout(loadScenarios, 3000); }
+}
+
+async function startChaos(name) {
+  $("chaos-err").textContent = "";
+  try {
+    const run = await api(`${T}/chaos/runs`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({scenarioName: name})});
+    log(`🔥 chaos <b>${esc(run.chaosId)}</b> started: ${esc(name)}`);
+  } catch (e) { $("chaos-err").textContent = e.message; }
+}
+
+async function stopChaos(key) {
+  $("chaos-err").textContent = "";
+  try { const r = await api(`${T}/servers/${encodeURIComponent(key)}/chaos/stop`, {method: "POST"}); log(`■ ${esc(r.message)}`); }
+  catch (e) { $("chaos-err").textContent = e.message; }
+}
+
+const ICON = {DONE: "✅", RUNNING: "⏳", PENDING: "·", FAILED: "❌", COMPENSATED: "↩️", SKIPPED: "–"};
+
+let pinned = null;            // incident chosen in the history; null = follow the newest
+let historyLoaded = false;    // the incidents already there when the page opens are not "news"
+const seenStatus = {};        // incident id -> status, for the timeline
+const fmtTime = t => t ? new Date(t).toLocaleTimeString() : "";
+const duration = i => i.resolvedAt ? Math.round((new Date(i.resolvedAt) - new Date(i.openedAt)) / 1000) + " s" : "…";
+
+function renderHistory(list, shownId) {
+  $("follow").style.display = pinned ? "" : "none";
+  $("history").innerHTML = list.map(i => `
+    <div class="h ${i.id === shownId ? "sel" : ""}" onclick="pinned='${esc(i.id)}'; tick()">
+      <span class="mono muted">${fmtTime(i.openedAt)}</span>
+      <span><b>${esc(i.type)}</b> on ${esc(i.serverKey)} <span class="muted">· ${duration(i)}</span></span>
+      <span class="s ${esc(i.status)}">${esc(i.status)}</span>
+    </div>`).join("") || '<span class="muted">None yet.</span>';
+}
+
+async function refreshIncident() {
+  let list;
+  try { list = await api(`${C}/incidents`); $("c-cmd").className = "dot ok"; }
+  catch { $("c-cmd").className = "dot ko"; return; }
+  list.forEach(i => {
+    if (historyLoaded && seenStatus[i.id] === undefined) pinned = null;   // a new incident always takes the panel
+    if (historyLoaded && seenStatus[i.id] !== i.status)
+      log(seenStatus[i.id] === undefined
+        ? `🚨 new incident <b>${esc(i.type)}</b> on ${esc(i.serverKey)}: <span class="${esc(i.status)}">${esc(i.status)}</span>`
+        : `incident ${esc(i.type)} on ${esc(i.serverKey)} → <span class="${esc(i.status)}">${esc(i.status)}</span>`);
+    seenStatus[i.id] = i.status;
+  });
+  historyLoaded = true;
+  if (!list.length) { renderHistory(list, null); return; }
+  const id = pinned && list.some(i => i.id === pinned) ? pinned : list[0].id;
+  renderHistory(list, id);
+  const d = await api(`${C}/incidents/${id}`).catch(() => null);
+  if (!d) return;
+  const inc = d.incident, steps = d.steps || [], dec = d.decision;
+  state.latest = list[0];
+  if (id === list[0].id) { state.latestSteps = steps; state.latestDecision = dec; }
+  const sig = steps.map(s => s.status).join(",");
+  if (lastInc[inc.id] !== undefined && lastInc[inc.id] !== sig)
+    steps.forEach((s, i) => { if (lastInc[inc.id].split(",")[i] !== s.status) log(`${ICON[s.status] || ""} step ${s.stepOrder} ${esc(s.action)} ${esc(s.target)}: ${esc(s.status)}`); });
+  lastInc[inc.id] = sig;
+  const waiting = inc.status === "AWAITING_APPROVAL";
+  $("incident").innerHTML = `
+    <div class="inc-head"><div><b>${esc(inc.severity)} ${esc(inc.type)}</b> on <b>${esc(inc.serverKey)}</b></div><span class="inc-status ${esc(inc.status)}">${esc(inc.status)}</span></div>
+    <div class="muted mono">opened ${new Date(inc.openedAt).toLocaleTimeString()}${inc.resolvedAt ? " · resolved " + new Date(inc.resolvedAt).toLocaleTimeString() : ""} · alert ${esc(inc.anomalyId)}</div>
+    ${dec ? `<div class="why"><b>Plan ${esc(dec.runbookId)}</b> by <b>${esc(dec.model)}</b>${dec.fallbackUsed ? " (fallback)" : ""} · confidence ${(dec.confidence * 100).toFixed(0)}%<br><span class="muted">${esc(dec.rootCause)}</span></div>` : ""}
+    <ul class="steps">${steps.map(s => `<li><span class="ic">${ICON[s.status] || "·"}</span><span class="mono">${s.stepOrder}. ${esc(s.action)}</span><span>${esc(s.target)}</span><span class="muted" style="margin-left:auto">${esc(s.status)}</span></li>`).join("")}</ul>
+    ${waiting ? `<div style="display:flex;gap:8px;margin-top:10px"><button class="ok" onclick="decide('${inc.id}','approve')">✔ Approve plan</button><button onclick="decide('${inc.id}','reject')">✖ Reject</button></div>` : ""}`;
+}
+
+/* ---- Shield (M2): rule, engine stats, anomalies, blocklist ---- */
+const seenAnomaly = new Set(), seenBlock = new Set();
+let shieldLoaded = false;
+const ago = t => { const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? s + " s ago" : Math.round(s / 60) + " min ago"; };
+
+async function refreshShield() {
+  let rules, stats, anomalies, blocks;
+  try {
+    [rules, stats, anomalies, blocks] = await Promise.all([api(`${S}/rules`), api(`${S}/engine/stats`),
+      api(`${S}/anomalies`), api(`${S}/blocklist`)]);
+    $("c-shd").className = "dot ok";
+  } catch { $("c-shd").className = "dot ko"; state.shield.ok = false; return; }
+  const items = (anomalies.items || anomalies).slice().sort((a, b) => new Date(b.detectedAt) - new Date(a.detectedAt));
+  const rule = rules.find(r => r.anomalyType === "DDOS" && r.enabled) || rules[0] || null;
+  state.shield = {ok: true, rule, stats, anomalies: items, blocks};
+  items.forEach(a => { if (shieldLoaded && !seenAnomaly.has(a.anomalyId))
+    log(`🛡️ shield ALERT <b>${esc(a.type)}</b> on ${esc(a.serverKey)}: ${esc(a.observedValue)} req/s &gt; ${esc(a.threshold)} from ${a.suspectIps.map(esc).join(", ")}`);
+    seenAnomaly.add(a.anomalyId); });
+  blocks.forEach(b => { if (shieldLoaded && !seenBlock.has(b.ip)) log(`⛔ shield blocked <b>${esc(b.ip)}</b> (${esc(b.source)})`); });
+  [...seenBlock].forEach(ip => { if (!blocks.some(b => b.ip === ip)) { log(`✔ shield unblocked ${esc(ip)}`); seenBlock.delete(ip); } });
+  blocks.forEach(b => seenBlock.add(b.ip));
+  shieldLoaded = true;
+  $("shield").innerHTML = `
+    <div class="kv"><span>Detection rule</span><span class="mono">${rule ? `${esc(rule.metric).toLowerCase()} ${rule.operator === "GT" ? "&gt;" : "&lt;"} ${esc(rule.value)} over ${esc(rule.windowS)} s → ${esc(rule.severity)} ${esc(rule.anomalyType)}` : '<span style="color:var(--down)">no rule: nothing can be detected</span>'}</span></div>
+    <div class="kv"><span>Engine</span><span class="mono">${esc(stats.eventsPerSec)} events/s read · ${esc(stats.alertsLastHour)} alert(s) last hour</span></div>
+    <div class="kv"><span>Latest alert</span><span class="mono">${items[0] ? `${esc(items[0].type)} ${esc(items[0].serverKey)} · ${esc(items[0].observedValue)} req/s · ${ago(items[0].detectedAt)}` : "none"}</span></div>
+    <div style="margin-top:8px" class="muted">Blocked IPs (${blocks.length})</div>
+    ${blocks.map(b => `<div class="kv"><span class="mono"><b>${esc(b.ip)}</b> · by ${esc(b.source)} · ${b.permanent ? "permanent" : "until " + fmtTime(b.expiresAt)}</span>
+      <button class="small" onclick="unblock('${esc(b.ip)}')">Unblock</button></div>`).join("") || '<div class="muted">none</div>'}`;
+}
+
+async function unblock(ip) {
+  try { await fetch(`${S}/blocklist/${encodeURIComponent(ip)}`, {method: "DELETE"}); } catch {}
+}
+
+/* ---- The pipeline strip: where the attack is in the chain, right now ---- */
+function stage(id, cls, what, sub) {
+  $("st-" + id).className = "stage " + (cls || "");
+  $("pv-" + id).innerHTML = what; $("ps-" + id).innerHTML = sub || "";
+}
+function renderPipeline() {
+  const sick = state.fleet.filter(f => f.status !== "UP");
+  stage("probe", sick.length ? "hot" : "done",
+    sick.length ? sick.map(f => `<b>${esc(f.key)}</b> ${esc(f.status)} · ${f.rps} req/s`).join("<br>") : "Fleet healthy",
+    "probe → Kafka traffic every second");
+
+  const sh = state.shield, a = sh.anomalies[0];
+  const fresh = a && (Date.now() - new Date(a.detectedAt)) < 90000;
+  const attackers = state.scenarios.filter(x => x.type === "DDOS_FLOOD").flatMap(x => x.attackerIps);
+  const blocked = attackers.filter(ip => sh.blocks.some(b => b.ip === ip));
+  if (!sh.ok) stage("shield", "warn", "Not connected", "proxy needs AEGIS_ADMIN_PASSWORD");
+  else if (fresh) stage("shield",
+    state.latest?.status === "RESOLVED" && new Date(state.latest.resolvedAt) > new Date(a.detectedAt) ? "done" : "hot",
+    `🛡️ ALERT ${esc(a.type)} on <b>${esc(a.serverKey)}</b>`,
+    `${esc(a.observedValue)} req/s &gt; ${esc(a.threshold)} · from ${a.suspectIps.map(esc).join(", ")} · ${ago(a.detectedAt)}`);
+  else if (sick.length && attackers.length && blocked.length === attackers.length)
+    stage("shield", "warn", "Attack IPs already blocked → no new alert",
+      "shield ignores blocked IPs; the probe still lets them through · press ↺ Reset to replay");
+  else stage("shield", "", "Watching traffic", sh.rule ? `rule ${esc(sh.rule.metric).toLowerCase()} &gt; ${esc(sh.rule.value)} / ${esc(sh.rule.windowS)} s · ${esc(sh.stats?.eventsPerSec)} events/s` : "no rule");
+
+  const i = state.latest, recent = i && (!i.closed || (Date.now() - new Date(i.resolvedAt || i.openedAt)) < 90000);
+  const dec = state.latestDecision;
+  if (!i || !recent) stage("cmd", "", "Waiting for alerts", "Kafka aegis.alerts.critical");
+  else stage("cmd", i.status === "AWAITING_APPROVAL" ? "hot" : i.closed ? (i.status === "RESOLVED" ? "done" : "warn") : "act",
+    `Incident ${esc(i.type)} · <span class="${esc(i.status)}">${esc(i.status)}</span>`,
+    dec ? `plan ${esc(dec.runbookId)} by ${esc(dec.model)} · ${(dec.confidence * 100).toFixed(0)}%${i.status === "AWAITING_APPROVAL" ? " · <b>approve on the right →</b>" : ""}` : "planning…");
+
+  const steps = recent ? state.latestSteps : [];
+  if (!steps.length) stage("act", "", "No action running", `${sh.blocks.length} IP(s) on the blocklist`);
+  else stage("act", steps.every(s => s.status === "DONE") ? "done" : steps.some(s => s.status === "RUNNING") ? "act" : "",
+    steps.map(s => `${ICON[s.status] || "·"} ${esc(s.action)} ${esc(s.target)}`).join("<br>"), "");
+}
+
+/* Reset: back to a clean fleet so the demo can be replayed. Every call is idempotent on telemetry's side.
+   Remediations need an incident id; a manual reset has none, so it uses the nil UUID and says so in the reason. */
+const NO_INCIDENT = "00000000-0000-0000-0000-000000000000";
+async function resetFleet() {
+  const btn = $("reset"); btn.disabled = true; $("chaos-err").textContent = "";
+  try {
+    const servers = await api(`${T}/servers`);
+    for (const s of servers) {
+      const key = encodeURIComponent(s.serverKey);
+      await api(`${T}/servers/${key}/chaos/stop`, {method: "POST"});
+      const action = s.status === "ISOLATED" ? "reintegrate" : s.status === "DOWN" ? "restart" : null;
+      if (action) {
+        await api(`${T}/servers/${key}/${action}`, {method: "POST",
+          headers: {"Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID()},
+          body: JSON.stringify({incidentId: NO_INCIDENT, reason: "demo reset by operator"})});
+        log(`↺ ${esc(s.serverKey)}: ${action}`);
+      }
+    }
+    for (const b of state.shield.blocks) await unblock(b.ip);
+    log("↺ fleet reset: no chaos running, blocklist emptied");
+  } catch (e) { $("chaos-err").textContent = "Reset: " + e.message; }
+  finally { btn.disabled = false; }
+}
+
+async function decide(id, what) {
+  $("inc-err").textContent = "";
+  try { await api(`${C}/incidents/${id}/${what}`, {method: "POST", headers: {"X-Actor": "demo-operator"}}); log(`👤 operator: ${what}`); }
+  catch (e) { $("inc-err").textContent = e.message; }
+}
+
+async function tick() {
+  $("clock").textContent = new Date().toLocaleTimeString();
+  if (busy) return;
+  busy = true;
+  try { await Promise.all([refreshFleet(), refreshIncident(), refreshShield()]); renderPipeline(); }
+  finally { busy = false; }
+}
+loadScenarios();
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
