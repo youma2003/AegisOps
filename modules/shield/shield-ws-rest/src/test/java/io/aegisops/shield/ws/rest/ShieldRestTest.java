@@ -20,6 +20,7 @@ import io.aegisops.shield.infra.ThresholdRule;
 import io.aegisops.shield.service.api.AuthToken;
 import io.aegisops.shield.service.api.RuleRequest;
 import io.aegisops.shield.service.api.ShieldModule;
+import io.aegisops.shield.service.api.UserView;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -232,6 +233,77 @@ class ShieldRestTest {
         mvc.perform(delete("/api/v1/rules/" + RULE_ID).header("Authorization", bearer("root", "ADMIN")))
                 .andExpect(status().isNoContent());
         verify(shield).deleteRule(RULE_ID, "root");
+    }
+
+    // ---------------- users ----------------
+
+    static final UUID USER_ID = UUID.fromString("7f3c1d2e-0000-4000-8000-000000000002");
+    static final UserView SAM = new UserView(USER_ID, "sam", true, Set.of(Role.SRE));
+
+    @Test
+    void users_areAdminOnly() throws Exception {
+        mvc.perform(get("/api/v1/users")).andExpect(status().isUnauthorized());
+        for (String role : List.of("SRE", "VIEWER")) {
+            String token = bearer("sam", role);
+            mvc.perform(get("/api/v1/users").header("Authorization", token)).andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/users/" + USER_ID).header("Authorization", token)).andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/users").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"eve\",\"password\":\"a-long-password\",\"roles\":[\"ADMIN\"]}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/api/v1/users/" + USER_ID).header("Authorization", token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true,\"roles\":[\"ADMIN\"]}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/api/v1/users/" + USER_ID + "/password").header("Authorization", token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"a-long-password\"}"))
+                    .andExpect(status().isForbidden());
+        }
+        verify(shield, never()).createUser(any(), any(), any(), any());
+        verify(shield, never()).resetUserPassword(any(), any(), any());
+    }
+
+    @Test
+    void users_adminCreates_201WithLocation_andNoPasswordInTheAnswer() throws Exception {
+        when(shield.createUser("sam", "a-long-password", Set.of(Role.SRE), "root")).thenReturn(SAM);
+
+        mvc.perform(post("/api/v1/users").header("Authorization", bearer("root", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"sam\",\"password\":\"a-long-password\",\"roles\":[\"SRE\"]}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", endsWith("/api/v1/users/" + USER_ID)))
+                .andExpect(jsonPath("$.username").value("sam"))
+                .andExpect(jsonPath("$.roles[0]").value("SRE"))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void users_badBodiesAre400() throws Exception {
+        for (String roles : List.of("", ",\"roles\":[]", ",\"roles\":[null]", ",\"roles\":[\"BOSS\"]")) {
+            mvc.perform(post("/api/v1/users").header("Authorization", bearer("root", "ADMIN"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"sam\",\"password\":\"a-long-password\"" + roles + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        // a forgotten "enabled" must not silently disable (or enable) the account
+        mvc.perform(put("/api/v1/users/" + USER_ID).header("Authorization", bearer("root", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"SRE\"]}"))
+                .andExpect(status().isBadRequest());
+        verify(shield, never()).createUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void users_adminUpdatesAndResetsThePassword() throws Exception {
+        when(shield.updateUser(USER_ID, false, Set.of(Role.VIEWER), "root")).thenReturn(SAM);
+
+        mvc.perform(put("/api/v1/users/" + USER_ID).header("Authorization", bearer("root", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false,\"roles\":[\"VIEWER\"]}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/users/" + USER_ID + "/password").header("Authorization", bearer("root", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"another-long-one\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(shield).updateUser(USER_ID, false, Set.of(Role.VIEWER), "root");
+        verify(shield).resetUserPassword(USER_ID, "another-long-one", "root");
     }
 
     // ---------------- blocklist ----------------

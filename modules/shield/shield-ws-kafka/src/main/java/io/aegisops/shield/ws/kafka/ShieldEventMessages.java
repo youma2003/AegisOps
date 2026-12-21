@@ -5,6 +5,7 @@ import io.aegisops.core.infra.Checks;
 import io.aegisops.core.infra.Severity;
 import io.aegisops.core.infra.error.ValidationException;
 import io.aegisops.core.infra.event.EventTypes;
+import io.aegisops.shield.infra.event.ChaosEvent;
 import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Reads the two events shield listens to, inside the envelope of events/schemas/envelope.schema.json.
+ * Reads the events shield listens to, inside the envelope of events/schemas/envelope.schema.json.
  * Unknown fields are ignored (adding a field is allowed by the contract). A message of another event type gives
  * an empty result (nothing for shield). A message that breaks the contract throws {@link ValidationException}:
  * it can never succeed, so the error handler sends it to the {@code .dlq} topic at once.
@@ -77,6 +78,25 @@ final class ShieldEventMessages {
         JsonNode p = payload(root);
         return Optional.of(envelope(root, new RemediationOutcome(
                 required(p, "anomalyId"), text(p, "incidentId"), required(p, "status"))));
+    }
+
+    /** aegis.chaos.lifecycle (events/schemas/chaos-lifecycle.schema.json) */
+    static Optional<Received<ChaosEvent>> chaos(String json) {
+        JsonNode root = read(json);
+        String eventType = text(root, "eventType");
+        ChaosEvent.Phase phase;
+        if (EventTypes.CHAOS_INJECTED.equals(eventType)) {
+            phase = ChaosEvent.Phase.INJECTED;
+        } else if (EventTypes.CHAOS_STOPPED.equals(eventType)) {
+            phase = ChaosEvent.Phase.STOPPED;
+        } else {
+            return Optional.empty();
+        }
+        JsonNode p = payload(root);
+        Double intensity = text(p, "intensity") == null ? null : Double.valueOf(number(p, "intensity"));
+        return Optional.of(envelope(root, new ChaosEvent(text(root, "eventId"), phase,
+                text(p, "chaosId"), text(p, "scenarioId"), text(p, "serverId"), text(p, "type"),
+                intensity, strings(p.path("attackerIps")), text(p, "startedBy"))));
     }
 
     private static <T> Received<T> envelope(JsonNode root, T payload) {
