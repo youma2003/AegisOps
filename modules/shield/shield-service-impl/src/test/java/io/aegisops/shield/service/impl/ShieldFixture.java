@@ -62,5 +62,6 @@ final class ShieldFixture {
             new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))), jwtProperties, clock);
     final AuthService auth = new AuthService(userCrud, passwords, tokens, audit);
 
-    final ShieldModuleImpl shield = new ShieldModuleImpl(blocklist, anomalies, rules, auth, audit, engine);
+    final ShieldModuleImpl shield = new ShieldModuleImpl(blocklist, anomalies, rules, auth, audit, engine,
+            new UserService(userCrud, passwords, audit), new ChaosAuditService(processedCrud, audit, clock));
 }

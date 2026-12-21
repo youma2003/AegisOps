@@ -17,6 +17,8 @@ import io.aegisops.shield.infra.Metric;
 import io.aegisops.shield.infra.Operator;
 import io.aegisops.shield.infra.ThresholdRule;
 import io.aegisops.shield.service.api.RuleRequest;
+import io.aegisops.shield.infra.event.ChaosEvent;
+import java.util.List;
 import io.aegisops.shield.service.api.ShieldModule;
 import io.aegisops.shield.service.impl.ShieldModuleImpl;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -94,7 +97,7 @@ class ShieldApplicationTest {
 	void flywayRanEveryMigration() {
 		Integer latest = jdbc.queryForObject(
 				"SELECT MAX(CAST(version AS INTEGER)) FROM flyway_schema_history WHERE success", Integer.class);
-		assertThat(latest).isGreaterThanOrEqualTo(4);
+		assertThat(latest).isGreaterThanOrEqualTo(5);
 	}
 
 	@Test
@@ -150,6 +153,55 @@ class ShieldApplicationTest {
 		mvc.perform(get("/api/v1/engine/stats").header("Authorization", bearer))
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.type").value("https://aegisops.io/errors/engine-unavailable"));
+	}
+
+	/** Users on the real database: the admin creates an SRE, who logs in and reads but cannot manage users. */
+	@Test
+	void adminCreatesAnSre_whoLogsIn_thenIsDisabled() throws Exception {
+		String admin = bearer("admin", ADMIN_PASSWORD);
+		String created = mvc.perform(post("/api/v1/users").header("Authorization", admin)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"username\":\"sam\",\"password\":\"sams-long-password\",\"roles\":[\"SRE\"]}"))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		String samUrl = "/api/v1/users/" + JsonPath.read(created, "$.id");
+
+		String sam = bearer("sam", "sams-long-password");
+		mvc.perform(get("/api/v1/rules").header("Authorization", sam)).andExpect(status().isOk());
+		mvc.perform(get("/api/v1/users").header("Authorization", sam)).andExpect(status().isForbidden());
+
+		mvc.perform(post("/api/v1/users").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"username\":\"SAM\",\"password\":\"sams-long-password\",\"roles\":[\"SRE\"]}"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.type").value("https://aegisops.io/errors/username-taken"));
+
+		mvc.perform(put(samUrl).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"enabled\":false,\"roles\":[\"SRE\"]}"))
+				.andExpect(status().isOk());
+		mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"username\":\"sam\",\"password\":\"sams-long-password\"}"))
+				.andExpect(status().isUnauthorized());
+	}
+
+	/** A chaos event delivered twice gives one audit line. */
+	@Test
+	void chaosEvent_isAuditedOnce() {
+		ChaosEvent event = new ChaosEvent("6f1c2e7a-0000-4000-8000-0000000000aa", ChaosEvent.Phase.INJECTED,
+				"c-app-test", "sc-1", "web-01", "DDOS_FLOOD", 0.8, List.of("203.0.113.7"), "dashboard");
+
+		assertThat(shield.recordChaos(event)).isTrue();
+		assertThat(shield.recordChaos(event)).isFalse();
+
+		assertThat(shield.listAuditEntries(100)).filteredOn(e -> e.action().equals("CHAOS_INJECTED"))
+				.singleElement().satisfies(e -> assertThat(e.detailsJson()).contains("c-app-test"));
+	}
+
+	private String bearer(String username, String password) throws Exception {
+		String login = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		return "Bearer " + JsonPath.read(login, "$.token");
 	}
 
 	@Test
