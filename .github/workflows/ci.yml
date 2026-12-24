@@ -1,5 +1,5 @@
-# CI pipeline (section 12): contracts first, then Go, the pyramid foundation, the apps and the Java modules in parallel.
-# The "images" and "e2e" jobs are added in W12 once the Dockerfiles exist (M1).
+# CI pipeline (section 12): contracts first, then Go, the pyramid foundation, the apps and the Java modules in parallel;
+# then the Docker images and the end-to-end DDoS check on the prod stack (M1, phase 3).
 name: CI
 
 on:
@@ -86,3 +86,70 @@ jobs:
           java-version: "21"
           cache: maven
       - run: ./mvnw -B -ntp -pl ${{ matrix.module }} -am verify
+
+  # The 5 Docker images, built from fresh jars (never from an old target/), saved as an artifact so that e2e tests
+  # exactly these images.
+  images:
+    name: docker images
+    needs: [go, foundation, java]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # tests already ran in the jobs above
+      - run: ./mvnw -B -ntp -pl apps/telemetry-app,apps/shield-app,apps/commander-app,shield-engine -am package -DskipTests
+      # compose needs the .env file to exist; building uses none of its values
+      - run: cp .env.example .env
+      - run: docker compose -f deploy/docker-compose.yml -f deploy/compose.prod.yml --profile apps build
+      - run: docker image ls 'aegisops/*'
+      - run: >-
+          docker save aegisops/aegis-probe aegisops/telemetry-app aegisops/shield-engine aegisops/shield-app
+          aegisops/commander-app | gzip -1 > images.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aegisops-images
+          path: images.tar.gz
+          retention-days: 1
+
+  # The DDoS scenario on the prod stack (2 replicas of each Spring app behind Nginx), through the public REST APIs:
+  # detection, one incident, blocking stops the traffic, a killed replica is not noticed (.github/scripts/e2e_ddos.py).
+  e2e:
+    name: e2e (DDoS on the prod stack)
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE: docker compose -f deploy/docker-compose.yml -f deploy/compose.prod.yml --profile apps
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: aegisops-images
+      - run: gunzip -c images.tar.gz | docker load
+      - name: .env with throwaway secrets for this run
+        run: |
+          cp .env.example .env
+          jwt=$(openssl rand -base64 32); token=$(openssl rand -hex 16); admin=$(openssl rand -hex 12)
+          echo "::add-mask::$jwt"; echo "::add-mask::$token"; echo "::add-mask::$admin"
+          sed -i -e "s|^AEGIS_JWT_SECRET=.*|AEGIS_JWT_SECRET=$jwt|" \
+                 -e "s|^AEGIS_INTERNAL_TOKEN=.*|AEGIS_INTERNAL_TOKEN=$token|" \
+                 -e "s|^AEGIS_ADMIN_PASSWORD=.*|AEGIS_ADMIN_PASSWORD=$admin|" .env
+      # nginx brings up everything it depends on; Ollama (several GB) is not needed for this scenario
+      - name: Start the prod stack
+        run: $COMPOSE up -d --no-build nginx aegis-probe shield-engine
+      - name: DDoS scenario
+        run: |
+          export $(grep -E '^AEGIS_ADMIN_(USERNAME|PASSWORD)=' .env)
+          python3 .github/scripts/e2e_ddos.py
+      - name: Logs of every container (on failure)
+        if: failure()
+        run: |
+          $COMPOSE ps -a
+          $COMPOSE logs --no-color --tail 150
+      - name: Stop the stack
+        if: always()
+        run: $COMPOSE down -v
