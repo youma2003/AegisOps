@@ -24,10 +24,13 @@ import io.aegisops.shield.infra.BlockedIp;
 import io.aegisops.shield.infra.EngineStats;
 import io.aegisops.shield.infra.IpReputation;
 import io.aegisops.shield.infra.ThresholdRule;
+import io.aegisops.shield.infra.Role;
+import io.aegisops.shield.infra.event.ChaosEvent;
 import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
 import io.aegisops.shield.service.api.AuthToken;
 import io.aegisops.shield.service.api.RuleRequest;
 import io.aegisops.shield.service.api.ShieldModule;
+import io.aegisops.shield.service.api.UserView;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.Status;
@@ -40,6 +43,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -202,6 +206,36 @@ public class GrpcShieldModuleClient implements ShieldModule {
     @Override
     public PageResult<AuditEntry> searchAuditEntries(String actor, String action, PageQuery page) {
         throw notRemote("searchAuditEntries");
+    }
+
+    @Override
+    public boolean recordChaos(ChaosEvent event) {
+        throw notRemote("recordChaos");
+    }
+
+    @Override
+    public List<UserView> listUsers() {
+        throw notRemote("listUsers");
+    }
+
+    @Override
+    public UserView getUser(UUID id) {
+        throw notRemote("getUser");
+    }
+
+    @Override
+    public UserView createUser(String username, String password, Set<Role> roles, String actor) {
+        throw notRemote("createUser");
+    }
+
+    @Override
+    public UserView updateUser(UUID id, boolean enabled, Set<Role> roles, String actor) {
+        throw notRemote("updateUser");
+    }
+
+    @Override
+    public void resetUserPassword(UUID id, String newPassword, String actor) {
+        throw notRemote("resetUserPassword");
     }
 
     // ---- Plumbing ----

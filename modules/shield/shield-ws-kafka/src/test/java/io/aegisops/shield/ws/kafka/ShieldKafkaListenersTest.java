@@ -59,6 +59,9 @@ class ShieldKafkaListenersTest {
         kafka.send(Topics.REMEDIATION_COMPLETED, "web-01",
                 ShieldEventMessagesTest.example("AutoRemediationCompletedEvent.json"));
 
+        kafka.send(Topics.CHAOS_LIFECYCLE, "web-01", ShieldEventMessagesTest.example("ChaosInjectedEvent.json"));
+
+        verify(shield, timeout(30_000)).recordChaos(argThat(c -> c.chaosId().equals("c-91")));
         verify(shield, timeout(30_000)).recordAnomaly(argThat(p -> p.anomalyId().equals("an-5521")
                 && p.suspectIps().size() == 3));
         verify(shield, timeout(30_000)).resolveAnomaly("an-5521", Instant.parse("2026-11-09T14:03:16Z"));

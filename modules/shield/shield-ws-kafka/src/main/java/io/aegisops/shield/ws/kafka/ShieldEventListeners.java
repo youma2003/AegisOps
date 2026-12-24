@@ -3,6 +3,7 @@ package io.aegisops.shield.ws.kafka;
 import io.aegisops.core.infra.event.Topics;
 import io.aegisops.core.infra.trace.TraceIds;
 import io.aegisops.shield.infra.AnomalyRecord;
+import io.aegisops.shield.infra.event.ChaosEvent;
 import io.aegisops.shield.service.api.ShieldModule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,10 +19,11 @@ import java.util.Optional;
  *   <li>{@code aegis.alerts.critical}: the engine detected an anomaly; it goes into the history with its suspect
  *       IPs (they feed GetIpReputation);</li>
  *   <li>{@code aegis.remediation.completed}: commander finished an incident; a RESOLVED one closes the anomaly
- *       (FAILED, COMPENSATED and ESCALATED leave it open).</li>
+ *       (FAILED, COMPENSATED and ESCALATED leave it open);</li>
+ *   <li>{@code aegis.chaos.lifecycle}: telemetry started or stopped a chaos; it goes into the audit trail.</li>
  * </ul>
- * Kafka may deliver a message twice: both facade calls are idempotent on the anomalyId, so a replay changes
- * nothing. The envelope's trace id is in the logs and audit lines of the call.
+ * Kafka may deliver a message twice: every facade call is idempotent (on the anomalyId or the eventId), so a
+ * replay changes nothing. The envelope's trace id is in the logs and audit lines of the call.
  */
 @Component
 public class ShieldEventListeners {
@@ -57,6 +59,17 @@ public class ShieldEventListeners {
             Optional<AnomalyRecord> closed = shield.resolveAnomaly(outcome.anomalyId(), received.occurredAt());
             log.info(closed.isPresent() ? "Anomaly {} resolved by incident {}"
                     : "Anomaly {} (incident {}) was unknown or already closed", outcome.anomalyId(), outcome.incidentId());
+        }));
+    }
+
+    @KafkaListener(id = "shield-chaos", topics = Topics.CHAOS_LIFECYCLE,
+            groupId = "${spring.application.name:shield-app}")
+    public void onChaos(String message) {
+        ShieldEventMessages.chaos(message).ifPresent(received -> withTrace(received.traceId(), () -> {
+            ChaosEvent chaos = received.payload();
+            boolean added = shield.recordChaos(chaos);
+            log.info("Chaos {} {} ({} on {}){}", chaos.chaosId(), chaos.phase(), chaos.type(), chaos.serverId(),
+                    added ? "" : ": already recorded");
         }));
     }
 

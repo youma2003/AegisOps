@@ -176,6 +176,7 @@ class GrpcShieldModuleClientTest {
         assertThatThrownBy(() -> client.listRules()).isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("listRules");
         assertThatThrownBy(() -> client.login("a", "b")).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> client.listUsers()).isInstanceOf(UnsupportedOperationException.class);
     }
 
     // ---- Spring wiring ----

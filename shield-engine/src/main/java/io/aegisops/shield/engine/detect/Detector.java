@@ -16,6 +16,7 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * The detection core, free of any framework: telemetry in, {@link Detection}s out.
@@ -27,7 +28,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>A server that reports {@code status = DOWN} raises SERVER_DOWN (CRITICAL) without any rule
  *       (rule id {@value #SERVER_DOWN_RULE}).</li>
  *   <li><b>No alert storm:</b> a rule alerts once when its condition starts on a server, again only after the
- *       condition cleared, and never twice within the cooldown.</li>
+ *       condition cleared, and never twice within the cooldown. Exception: an attacker IP that was in no alert
+ *       of the episode yet gives a new alert (after the cooldown), or nobody would ever block it.</li>
  *   <li>A rule waits until the server has been observed for half its window, so one spike at startup is not
  *       an anomaly.</li>
  * </ul>
@@ -139,20 +141,38 @@ public class Detector {
                     continue;
                 }
                 List<Map.Entry<String, Double>> suspects = state.observedLongEnough(state.firstTrafficAt, sample.at(), rule)
-                        ? state.ratePerIp(sample.at(), rule.window()).entrySet().stream()
-                                .filter(e -> rule.breached(e.getValue()) && !blocked.contains(e.getKey()))
-                                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
-                                .limit(maxSuspectIps)
-                                .toList()
+                        ? offenders(state, rule, sample.at(), rule.window(), blocked)
                         : List.of();
-                if (state.shouldAlert(rule.ruleId(), !suspects.isEmpty(), sample.at(), cooldown)) {
+                List<String> ips = suspects.isEmpty() ? List.of()
+                        : suspectIps(suspects, offenders(state, rule, sample.at(), rule.window().dividedBy(2), blocked));
+                if (state.shouldAlertOnIps(rule.ruleId(), ips, sample.at(), cooldown)) {
                     found.add(detection(sample.serverId(), rule.anomalyType(), rule.severity(), sample.at(),
                             rule.ruleId(), rule.metric().wire(), suspects.getFirst().getValue(), rule.value(),
-                            rule.windowS(), suspects.stream().map(Map.Entry::getKey).toList(), sample.traceId()));
+                            rule.windowS(), ips, sample.traceId()));
                 }
             }
             return found;
         }
+    }
+
+    /** The IPs that break the rule over the given time and are not blocked yet, biggest senders first. */
+    private static List<Map.Entry<String, Double>> offenders(ServerState state, Rule rule, Instant at,
+                                                             Duration over, Set<String> blocked) {
+        return state.ratePerIp(at, over).entrySet().stream()
+                .filter(e -> rule.breached(e.getValue()) && !blocked.contains(e.getKey()))
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+                .toList();
+    }
+
+    /**
+     * Who goes into the alert: the IPs above the threshold over the whole window, then those above it over the last
+     * half. Attackers that start together cross the window's average a second apart; the alert is sent when the
+     * first one does, and must name the others too.
+     */
+    private List<String> suspectIps(List<Map.Entry<String, Double>> wholeWindow,
+                                    List<Map.Entry<String, Double>> lastHalf) {
+        return Stream.concat(wholeWindow.stream(), lastHalf.stream())
+                .map(Map.Entry::getKey).distinct().limit(maxSuspectIps).toList();
     }
 
     private static Detection detection(String serverId, String type, String severity, Instant at, String ruleId,
@@ -173,6 +193,8 @@ public class Detector {
         private final Map<EngineMetric, SlidingWindow> host = new EnumMap<>(EngineMetric.class);
         private final Deque<TrafficSample> traffic = new ArrayDeque<>();
         private final Set<String> firing = new HashSet<>();
+        /** Per rule: the IPs already named in an alert of the current episode. */
+        private final Map<String, Set<String>> reportedIps = new HashMap<>();
         private final Map<String, Instant> lastAlert = new HashMap<>();
         private Instant firstMetricAt;
         private Instant firstTrafficAt;
@@ -228,6 +250,20 @@ public class Detector {
                 requests.forEach((ip, n) -> rates.put(ip, (double) n / total));
             }
             return rates;
+        }
+
+        /** Like {@link #shouldAlert}, but an IP not reported yet in this episode is a reason to alert again. */
+        boolean shouldAlertOnIps(String key, List<String> ips, Instant at, Duration cooldown) {
+            if (ips.isEmpty()) {
+                reportedIps.remove(key);
+            } else if (!reportedIps.getOrDefault(key, Set.of()).containsAll(ips)) {
+                firing.remove(key);
+            }
+            boolean alert = shouldAlert(key, !ips.isEmpty(), at, cooldown);
+            if (alert) {
+                reportedIps.computeIfAbsent(key, k -> new HashSet<>()).addAll(ips);
+            }
+            return alert;
         }
 
         /** Once per episode of the condition, and not twice within the cooldown. */

@@ -69,6 +69,41 @@ class DetectorTest {
     }
 
     @Test
+    void attackersStartingTogether_areAllInTheFirstAlert_evenIfOnlyOneCrossedTheAverageYet() {
+        detector.replaceRules(1, List.of(DDOS));
+        for (int s = 0; s < 10; s++) {
+            assertThat(detector.onTraffic(traffic(s, Map.of("10.0.0.15", 50L)))).isEmpty();
+        }
+        List<Detection> found = new ArrayList<>();
+        for (int s = 10; s < 13; s++) { // after 3 s: 520 on average for one, 480 for the other
+            found.addAll(detector.onTraffic(traffic(s, Map.of("203.0.113.7", 867L, "203.0.113.8", 800L,
+                    "10.0.0.15", 50L))));
+        }
+        assertThat(found).singleElement().satisfies(d -> {
+            assertThat(d.suspectIps()).containsExactly("203.0.113.7", "203.0.113.8");
+            assertThat(d.observedValue()).isGreaterThan(500);
+        });
+    }
+
+    @Test
+    void anAttackerJoiningLater_isReportedToo_onceTheCooldownIsOver() {
+        detector.replaceRules(1, List.of(DDOS));
+        for (int s = 0; s < 20; s++) { // the second attacker joins at 8 s: the alert is already out
+            detector.onTraffic(traffic(s, s < 8 ? Map.of("203.0.113.7", 900L)
+                    : Map.of("203.0.113.7", 900L, "203.0.113.8", 900L)));
+        }
+        detector.replaceBlocklist(1, Set.of("203.0.113.7")); // the AI blocked the only IP it was told about
+        List<Detection> found = new ArrayList<>();
+        for (int s = 20; s < 120; s++) {
+            found.addAll(detector.onTraffic(traffic(s, Map.of("203.0.113.7", 900L, "203.0.113.8", 900L))));
+        }
+        assertThat(found).singleElement().satisfies(d -> {
+            assertThat(d.suspectIps()).containsExactly("203.0.113.8");
+            assertThat(d.detectedAt()).isAfter(T0.plusSeconds(60));
+        });
+    }
+
+    @Test
     void sameEpisode_alertsOnce_aNewEpisodeAfterTheCooldown_alertsAgain() {
         detector.replaceRules(1, List.of(DDOS));
         Map<String, Long> attack = Map.of("203.0.113.7", 900L);

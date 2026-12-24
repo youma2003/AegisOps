@@ -8,11 +8,14 @@ import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockedIp;
 import io.aegisops.shield.infra.IpReputation;
 import io.aegisops.shield.infra.ThresholdRule;
+import io.aegisops.shield.infra.Role;
+import io.aegisops.shield.infra.event.ChaosEvent;
 import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -84,6 +87,13 @@ public interface ShieldModule {
      */
     Optional<AnomalyRecord> resolveAnomaly(String anomalyId, Instant resolvedAt);
 
+    /**
+     * Writes a chaos experiment (aegis.chaos.lifecycle) into the audit trail. Idempotent on the eventId.
+     *
+     * @return {@code false} if this event was already recorded
+     */
+    boolean recordChaos(ChaosEvent event);
+
     // ---- Login ----
 
     /**
@@ -91,6 +101,25 @@ public interface ShieldModule {
      * Wrong username or password: throws an error, without saying which of the two was wrong.
      */
     AuthToken login(String username, String password);
+
+    // ---- Users (ADMIN only). No delete: an account is disabled, so the audit trail still points to a real user ----
+
+    List<UserView> listUsers();
+
+    UserView getUser(UUID id);
+
+    /**
+     * Creates an enabled account.
+     *
+     * @param password 12 characters or more
+     * @param roles    at least one
+     */
+    UserView createUser(String username, String password, Set<Role> roles, String actor);
+
+    /** Replaces the roles and the enabled flag. Refused (409) if it would leave no enabled ADMIN. */
+    UserView updateUser(UUID id, boolean enabled, Set<Role> roles, String actor);
+
+    void resetUserPassword(UUID id, String newPassword, String actor);
 
     // ---- Detection rules (ADMIN edits, everyone reads). Every change is pushed to shield-engine ----
 

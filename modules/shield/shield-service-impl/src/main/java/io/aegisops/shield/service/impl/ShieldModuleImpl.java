@@ -8,16 +8,20 @@ import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockedIp;
 import io.aegisops.shield.infra.IpReputation;
 import io.aegisops.shield.infra.ThresholdRule;
+import io.aegisops.shield.infra.Role;
+import io.aegisops.shield.infra.event.ChaosEvent;
 import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
 import io.aegisops.shield.service.api.AuthToken;
 import io.aegisops.shield.service.api.RuleRequest;
 import io.aegisops.shield.service.api.ShieldModule;
+import io.aegisops.shield.service.api.UserView;
 import io.aegisops.shield.service.impl.crud.AuditEntryCrudService;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -33,9 +37,14 @@ public class ShieldModuleImpl implements ShieldModule {
     private final AuthService auth;
     private final AuditEntryCrudService audit;
     private final EngineSyncService engine;
+    private final UserService users;
+    private final ChaosAuditService chaos;
 
     public ShieldModuleImpl(BlocklistService blocklist, AnomalyService anomalies, RuleService rules, AuthService auth,
-                            AuditEntryCrudService audit, EngineSyncService engine) {
+                            AuditEntryCrudService audit, EngineSyncService engine, UserService users,
+                            ChaosAuditService chaos) {
+        this.users = users;
+        this.chaos = chaos;
         this.engine = engine;
         this.blocklist = blocklist;
         this.anomalies = anomalies;
@@ -79,11 +88,43 @@ public class ShieldModuleImpl implements ShieldModule {
         return anomalies.resolve(anomalyId, resolvedAt);
     }
 
+    @Override
+    public boolean recordChaos(ChaosEvent event) {
+        return chaos.record(event);
+    }
+
     // ---- Login ----
 
     @Override
     public AuthToken login(String username, String password) {
         return auth.login(username, password);
+    }
+
+    // ---- Users ----
+
+    @Override
+    public List<UserView> listUsers() {
+        return users.list();
+    }
+
+    @Override
+    public UserView getUser(UUID id) {
+        return users.get(id);
+    }
+
+    @Override
+    public UserView createUser(String username, String password, Set<Role> roles, String actor) {
+        return users.create(username, password, roles, actor);
+    }
+
+    @Override
+    public UserView updateUser(UUID id, boolean enabled, Set<Role> roles, String actor) {
+        return users.update(id, enabled, roles, actor);
+    }
+
+    @Override
+    public void resetUserPassword(UUID id, String newPassword, String actor) {
+        users.resetPassword(id, newPassword, actor);
     }
 
     // ---- Rules ----
