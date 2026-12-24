@@ -1,0 +1,52 @@
+# Production-like run (phase 3, M1): 2 replicas of each Spring app behind Nginx on port 80.
+# An overlay on docker-compose.yml, so the infrastructure and the services are defined once:
+#   docker compose -f deploy/docker-compose.yml -f deploy/compose.prod.yml --profile apps up -d --build
+#   http://localhost/telemetry/api/v1/servers   http://localhost/shield/api/v1/...   http://localhost/commander/api/v1/...
+#
+# Only Nginx is reachable from the host for the 3 apps: their own ports are removed (two replicas cannot both publish
+# 8081) and they talk to each other inside the Docker network, by service name.
+# shield-engine and aegis-probe stay at 1 replica: both keep their state in memory (sliding windows and rules pushed
+# by shield-app; the simulated fleet).
+
+x-replicated: &replicated
+  deploy:
+    replicas: 2
+    resources:
+      limits:
+        memory: 768m          # the JVM takes 75 % of it (MaxRAMPercentage in the Dockerfiles)
+  restart: unless-stopped
+
+services:
+  telemetry-app:
+    <<: *replicated
+    ports: !reset []
+
+  shield-app:
+    <<: *replicated
+    ports: !reset []
+
+  commander-app:
+    <<: *replicated
+    ports: !reset []
+
+  shield-engine:
+    restart: unless-stopped
+
+  aegis-probe:
+    restart: unless-stopped
+
+  nginx:
+    profiles: [apps]
+    image: nginx:1.28-alpine
+    ports: ["80:80"]
+    volumes:
+      - ./nginx/aegisops.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      telemetry-app: { condition: service_healthy }
+      shield-app: { condition: service_healthy }
+      commander-app: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
