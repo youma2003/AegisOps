@@ -330,7 +330,7 @@ function renderPipeline() {
   const sick = state.fleet.filter(f => f.status !== "UP");
   stage("probe", sick.length ? "hot" : "done",
     sick.length ? sick.map(f => `<b>${esc(f.key)}</b> ${esc(f.status)} · ${f.rps} req/s`).join("<br>") : "Fleet healthy",
-    "probe → Kafka traffic every second");
+    "probe → Kafka traffic every second · drops blocked IPs");
 
   const sh = state.shield, a = sh.anomalies[0];
   const fresh = a && (Date.now() - new Date(a.detectedAt)) < 90000;
@@ -341,9 +341,9 @@ function renderPipeline() {
     state.latest?.status === "RESOLVED" && new Date(state.latest.resolvedAt) > new Date(a.detectedAt) ? "done" : "hot",
     `🛡️ ALERT ${esc(a.type)} on <b>${esc(a.serverKey)}</b>`,
     `${esc(a.observedValue)} req/s &gt; ${esc(a.threshold)} · from ${a.suspectIps.map(esc).join(", ")} · ${ago(a.detectedAt)}`);
-  else if (sick.length && attackers.length && blocked.length === attackers.length)
-    stage("shield", "warn", "Attack IPs already blocked → no new alert",
-      "shield ignores blocked IPs; the probe still lets them through · press ↺ Reset to replay");
+  else if (attackers.length && blocked.length === attackers.length)
+    stage("shield", "warn", "Attack IPs still blocked → a new DDoS is dropped",
+      "the probe drops blocked IPs, so shield sees no attack · press ↺ Reset to replay");
   else stage("shield", "", "Watching traffic", sh.rule ? `rule ${esc(sh.rule.metric).toLowerCase()} &gt; ${esc(sh.rule.value)} / ${esc(sh.rule.windowS)} s · ${esc(sh.stats?.eventsPerSec)} events/s` : "no rule");
 
   const i = state.latest, recent = i && (!i.closed || (Date.now() - new Date(i.resolvedAt || i.openedAt)) < 90000);
