@@ -1,5 +1,11 @@
 package io.aegisops.commander.service.impl;
 
+import java.util.Optional;
+import java.time.Instant;
+import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
+import io.aegisops.shield.infra.EngineStats;
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.infra.AnomalyRecord;
 import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockedIp;
@@ -84,6 +90,11 @@ final class FakeServices {
         @Override public BlockedIp blockIpManually(String ip, String serverId, String reason, int ttl, String actor) { throw new UnsupportedOperationException(); }
         @Override public void unblockIpManually(String ip, String actor) { throw new UnsupportedOperationException(); }
         @Override public List<AuditEntry> listAuditEntries(int limit) { throw new UnsupportedOperationException(); }
+        @Override public PageResult<AnomalyRecord> listAnomalies(String serverId, Instant from, PageQuery page) { throw new UnsupportedOperationException(); }
+        @Override public EngineStats getEngineStats() { throw new UnsupportedOperationException(); }
+        @Override public AnomalyRecord recordAnomaly(CriticalAnomalyPayload event) { throw new UnsupportedOperationException(); }
+        @Override public Optional<AnomalyRecord> resolveAnomaly(String anomalyId, Instant resolvedAt) { throw new UnsupportedOperationException(); }
+        @Override public PageResult<AuditEntry> searchAuditEntries(String actor, String action, PageQuery page) { throw new UnsupportedOperationException(); }
     }
 
     static final class FakeTelemetry implements TelemetryModule {

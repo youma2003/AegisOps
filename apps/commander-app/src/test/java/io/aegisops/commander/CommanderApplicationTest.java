@@ -29,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Hibernate validates the entities, and the facade works end to end (service-impl → dal-jpa → PostgreSQL).
  * Catches wiring mistakes (missing bean, bad config) as soon as a new pyramid layer is added to the app.
  */
-@SpringBootTest(properties = "spring.kafka.listener.auto-startup=false")   // no Kafka in this test
+// No Kafka, no shield / telemetry in this test: the listener and the saga stay off.
+@SpringBootTest(properties = {"spring.kafka.listener.auto-startup=false", "aegis.saga.enabled=false"})
 @Testcontainers
 class CommanderApplicationTest {
 

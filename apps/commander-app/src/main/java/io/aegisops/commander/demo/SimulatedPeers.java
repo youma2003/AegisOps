@@ -1,5 +1,10 @@
 package io.aegisops.commander.demo;
 
+import java.util.Optional;
+import io.aegisops.shield.infra.event.CriticalAnomalyPayload;
+import io.aegisops.shield.infra.EngineStats;
+import io.aegisops.core.infra.page.PageResult;
+import io.aegisops.core.infra.page.PageQuery;
 import io.aegisops.shield.infra.AnomalyRecord;
 import io.aegisops.shield.infra.AuditEntry;
 import io.aegisops.shield.infra.BlockSource;
@@ -80,6 +85,11 @@ class SimulatedPeers {
             @Override public BlockedIp blockIpManually(String ip, String serverId, String reason, int ttl, String actor) { throw notInDemo(); }
             @Override public void unblockIpManually(String ip, String actor) { throw notInDemo(); }
             @Override public List<AuditEntry> listAuditEntries(int limit) { throw notInDemo(); }
+            @Override public PageResult<AnomalyRecord> listAnomalies(String serverId, Instant from, PageQuery page) { throw notInDemo(); }
+            @Override public EngineStats getEngineStats() { throw notInDemo(); }
+            @Override public AnomalyRecord recordAnomaly(CriticalAnomalyPayload event) { throw notInDemo(); }
+            @Override public Optional<AnomalyRecord> resolveAnomaly(String anomalyId, Instant resolvedAt) { throw notInDemo(); }
+            @Override public PageResult<AuditEntry> searchAuditEntries(String actor, String action, PageQuery page) { throw notInDemo(); }
         };
     }
 

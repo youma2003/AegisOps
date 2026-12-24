@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -29,26 +30,35 @@ class SagaRunner implements DisposableBean {
     private final RemediationSaga saga;
     private final IncidentCrudService incidents;
     private final ExecutorService executor;
+    private final boolean switchedOn;
 
+    /** {@code aegis.saga.enabled=false} switches the saga off (e.g. an app test without shield / telemetry running). */
     @Autowired
-    SagaRunner(RemediationSaga saga, IncidentCrudService incidents) {
-        this(saga, incidents, Executors.newVirtualThreadPerTaskExecutor());
+    SagaRunner(RemediationSaga saga, IncidentCrudService incidents,
+               @Value("${aegis.saga.enabled:true}") boolean switchedOn) {
+        this(saga, incidents, Executors.newVirtualThreadPerTaskExecutor(), switchedOn);
     }
 
     /** For tests: e.g. a "direct" executor that runs the saga in the caller's thread. */
     SagaRunner(RemediationSaga saga, IncidentCrudService incidents, ExecutorService executor) {
+        this(saga, incidents, executor, true);
+    }
+
+    private SagaRunner(RemediationSaga saga, IncidentCrudService incidents, ExecutorService executor, boolean switchedOn) {
         this.saga = saga;
         this.incidents = incidents;
         this.executor = executor;
+        this.switchedOn = switchedOn;
     }
 
+    /** On when it is not switched off and both shield and telemetry are reachable from this app. */
     boolean enabled() {
-        return saga.available();
+        return switchedOn && saga.available();
     }
 
     void start(UUID incidentId) {
         if (!enabled()) {
-            log.info("Incident {}: saga not started, shield / telemetry are not reachable from commander yet", incidentId);
+            log.info("Incident {}: saga not started (switched off, or shield / telemetry not reachable)", incidentId);
             return;
         }
         executor.execute(() -> {
