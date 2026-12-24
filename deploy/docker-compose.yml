@@ -1,5 +1,8 @@
-# Local infrastructure (week 1). Start:  docker compose -f deploy/docker-compose.yml up -d
-# The 5 AegisOps services are added here later (M1, W12) with their Dockerfiles.
+# Local infrastructure (week 1) + the 5 AegisOps services (M1, phase 3).
+#   infrastructure only:   docker compose -f deploy/docker-compose.yml up -d
+#   + the 5 services:      docker compose -f deploy/docker-compose.yml --profile apps up -d --build
+# The services need the jars first (./mvnw -pl apps/telemetry-app,apps/shield-app,apps/commander-app,shield-engine
+# -am package -DskipTests) and the repository's .env (copy .env.example, fill the CHANGE_ME values).
 name: aegisops
 
 services:
@@ -53,6 +56,93 @@ services:
     volumes:
       - ollama:/root/.ollama
     # first time only:  docker exec -it aegisops-ollama-1 ollama pull llama3.2
+
+  # ---------------- The 5 AegisOps services (profile "apps") ----------------
+  # Inside this network the apps reach each other by service name (kafka:9092, postgres:5432, telemetry-app:9191...).
+  # Each one gets the shared secrets from ../.env and its own database / addresses below.
+
+  aegis-probe:                         # M1: the simulated fleet
+    profiles: [apps]
+    build: ../aegis-probe
+    image: aegisops/aegis-probe
+    environment:
+      KAFKA_BROKERS: kafka:9092        # the probe's own name for the Kafka address
+    ports: ["50051:50051", "2112:2112"]
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+
+  telemetry-app:                       # M1
+    profiles: [apps]
+    build: ../apps/telemetry-app
+    image: aegisops/telemetry-app
+    env_file: ../.env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/telemetry_db
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PROBE_GRPC_ADDRESS: aegis-probe:50051
+    ports: ["8081:8081", "9191:9191"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      aegis-probe: { condition: service_started }
+    healthcheck: &spring-health
+      test: ["CMD-SHELL", "curl -sf http://localhost:$${SERVER_PORT:-8081}/actuator/health > /dev/null"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 20
+
+  shield-engine:                       # M2's image (shield-engine/src/main/docker/Dockerfile.jvm), unchanged
+    profiles: [apps]
+    build:
+      context: ../shield-engine
+      dockerfile: src/main/docker/Dockerfile.jvm
+    image: aegisops/shield-engine
+    env_file: ../.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports: ["8083:8083"]
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+
+  shield-app:                          # M2
+    profiles: [apps]
+    build: ../apps/shield-app
+    image: aegisops/shield-app
+    env_file: ../.env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/shield_db
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ENGINE_GRPC_ADDR: shield-engine:8083
+      SERVER_PORT: "8082"
+    ports: ["8082:8082", "9192:9192"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      shield-engine: { condition: service_started }
+    healthcheck: *spring-health
+
+  commander-app:                       # M3
+    profiles: [apps]
+    build: ../apps/commander-app
+    image: aegisops/commander-app
+    env_file: ../.env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/commander_db
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SERVER_PORT: "8084"
+      # the gRPC clients of the other two modules (Spring reads these names as aegis.telemetry.grpc.address...)
+      AEGIS_TELEMETRY_GRPC_ADDRESS: telemetry-app:9191
+      AEGISOPS_SHIELD_CLIENT_ADDRESS: shield-app:9192
+      # $$ = a literal "$" for compose: Spring itself resolves ${AEGIS_INTERNAL_TOKEN}, which comes from ../.env
+      AEGISOPS_SHIELD_CLIENT_INTERNAL_TOKEN: $${AEGIS_INTERNAL_TOKEN}
+    ports: ["8084:8084"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      telemetry-app: { condition: service_healthy }
+      shield-app: { condition: service_healthy }
+    healthcheck: *spring-health
 
 volumes:
   pgdata: {}
