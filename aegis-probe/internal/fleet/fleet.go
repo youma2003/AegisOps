@@ -88,7 +88,8 @@ type Traffic struct {
 type Fleet struct {
 	mu      sync.Mutex
 	servers map[string]*Server
-	chaos   map[string]*Chaos // by chaos id
+	chaos   map[string]*Chaos               // by chaos id
+	blocks  map[string]map[string]time.Time // server id ("" = every server) → ip → expiry (zero = permanent)
 	nextID  int
 	now     func() time.Time
 	rnd     *rand.Rand
@@ -98,6 +99,7 @@ func New() *Fleet {
 	return &Fleet{
 		servers: map[string]*Server{},
 		chaos:   map[string]*Chaos{},
+		blocks:  map[string]map[string]time.Time{},
 		nextID:  1,
 		now:     time.Now,
 		rnd:     rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())),
@@ -195,6 +197,25 @@ func (f *Fleet) SetIsolation(serverID string, isolated bool) error {
 	return nil
 }
 
+// BlockIP drops the traffic of ip, on one server or on every server (serverID ""), until the given time
+// (zero = until UnblockIP). Blocking again replaces the expiry. The server need not be registered yet: shield's
+// blocks come from Kafka, independently of RegisterServer.
+func (f *Fleet) BlockIP(ip, serverID string, until time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.blocks[serverID] == nil {
+		f.blocks[serverID] = map[string]time.Time{}
+	}
+	f.blocks[serverID][ip] = until
+}
+
+// UnblockIP lets the traffic of ip through again, for the same scope it was blocked with. Unknown = no-op.
+func (f *Fleet) UnblockIP(ip, serverID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.blocks[serverID], ip)
+}
+
 func (f *Fleet) Snapshot(serverID string) (Metric, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -246,7 +267,7 @@ func (f *Fleet) activeOn(serverID string) *Chaos {
 	return nil
 }
 
-// expire drops the chaos whose duration is over.
+// expire drops the chaos and the blocks whose time is over.
 func (f *Fleet) expire() {
 	now := f.now()
 	for id, c := range f.chaos {
@@ -254,6 +275,37 @@ func (f *Fleet) expire() {
 			delete(f.chaos, id)
 		}
 	}
+	for _, ips := range f.blocks {
+		for ip, until := range ips {
+			if !until.IsZero() && !now.Before(until) {
+				delete(ips, ip)
+			}
+		}
+	}
+}
+
+// blocked: is ip blocked on this server, by a block on the server itself or on every server?
+func (f *Fleet) blocked(serverID, ip string, now time.Time) bool {
+	for _, scope := range []string{serverID, ""} {
+		if until, ok := f.blocks[scope][ip]; ok && (until.IsZero() || now.Before(until)) {
+			return true
+		}
+	}
+	return false
+}
+
+// reachingShare: the part (0..1) of a DDoS's attackers whose traffic still reaches the server.
+func (f *Fleet) reachingShare(c *Chaos, now time.Time) float64 {
+	if len(c.AttackerIPs) == 0 {
+		return 1
+	}
+	reaching := 0
+	for _, ip := range c.AttackerIPs {
+		if !f.blocked(c.ServerID, ip, now) {
+			reaching++
+		}
+	}
+	return float64(reaching) / float64(len(c.AttackerIPs))
 }
 
 func (f *Fleet) sorted() []*Server {
@@ -267,12 +319,13 @@ func (f *Fleet) sorted() []*Server {
 
 func (f *Fleet) noise(amplitude float64) float64 { return (f.rnd.Float64()*2 - 1) * amplitude }
 
-// traffic: a few normal clients, plus the attackers when a DDoS hits a reachable server.
+// traffic: a few normal clients, plus the attackers when a DDoS hits a reachable server. The firewall drops the
+// requests of blocked IPs: they never reach the server, so they are not in its traffic.
 func (f *Fleet) traffic(s *Server, now time.Time) []IPCount {
 	if s.Isolated || now.Before(s.DownUntil) {
 		return []IPCount{}
 	}
-	out := []IPCount{
+	all := []IPCount{
 		{IP: "10.0.0.15", Requests: 40 + f.rnd.IntN(20)},
 		{IP: "10.0.0.22", Requests: 30 + f.rnd.IntN(20)},
 		{IP: "10.0.1.7", Requests: 20 + f.rnd.IntN(10)},
@@ -281,7 +334,13 @@ func (f *Fleet) traffic(s *Server, now time.Time) []IPCount {
 		// intensity 0.8 → about 800 req/s per attacker, far above shield-engine's 500 threshold
 		perIP := 100 + c.Intensity*900
 		for _, ip := range c.AttackerIPs {
-			out = append(out, IPCount{IP: ip, Requests: int(perIP + f.noise(perIP*0.1))})
+			all = append(all, IPCount{IP: ip, Requests: int(perIP + f.noise(perIP*0.1))})
+		}
+	}
+	out := make([]IPCount, 0, len(all))
+	for _, c := range all {
+		if !f.blocked(s.ID, c.IP, now) {
+			out = append(out, c)
 		}
 	}
 	return out
@@ -320,6 +379,8 @@ func (f *Fleet) metric(s *Server, now time.Time) Metric {
 		case LatencyInjection:
 			m.LatencyMs += i * 2000
 		case DDoSFlood:
+			// only the attackers that get through load the server: all blocked → back to normal
+			i *= f.reachingShare(c, now)
 			m.CPUPercent += i * 55
 			m.LatencyMs += i * 1500
 			m.ErrorRate += i * 0.3
