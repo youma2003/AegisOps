@@ -14,6 +14,9 @@ import io.aegisops.shield.infra.ThresholdRule;
 import io.aegisops.shield.service.api.AuthToken;
 import io.aegisops.shield.service.api.RuleRequest;
 import io.aegisops.shield.service.api.ShieldModule;
+import io.aegisops.shield.infra.Role;
+import io.aegisops.shield.infra.event.ChaosEvent;
+import io.aegisops.shield.service.api.UserView;
 import io.aegisops.telemetry.api.ActionOutcome;
 import io.aegisops.telemetry.api.ChaosRunView;
 import io.aegisops.telemetry.api.ChaosScenarioView;
@@ -95,6 +98,12 @@ final class FakeServices {
         @Override public AnomalyRecord recordAnomaly(CriticalAnomalyPayload event) { throw new UnsupportedOperationException(); }
         @Override public Optional<AnomalyRecord> resolveAnomaly(String anomalyId, Instant resolvedAt) { throw new UnsupportedOperationException(); }
         @Override public PageResult<AuditEntry> searchAuditEntries(String actor, String action, PageQuery page) { throw new UnsupportedOperationException(); }
+        @Override public boolean recordChaos(ChaosEvent event) { throw new UnsupportedOperationException(); }
+        @Override public List<UserView> listUsers() { throw new UnsupportedOperationException(); }
+        @Override public UserView getUser(UUID id) { throw new UnsupportedOperationException(); }
+        @Override public UserView createUser(String username, String password, Set<Role> roles, String actor) { throw new UnsupportedOperationException(); }
+        @Override public UserView updateUser(UUID id, boolean enabled, Set<Role> roles, String actor) { throw new UnsupportedOperationException(); }
+        @Override public void resetUserPassword(UUID id, String newPassword, String actor) { throw new UnsupportedOperationException(); }
     }
 
     static final class FakeTelemetry implements TelemetryModule {

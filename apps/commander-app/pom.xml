@@ -42,6 +42,18 @@
             <artifactId>commander-ws-kafka</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- gRPC clients of the other two modules: they implement TelemetryModule / ShieldModule by calling
+             telemetry-app (9191) and shield-app (9192). They step aside when the demo mode provides the facade. -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>telemetry-service-grpc-cli</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>shield-service-grpc-cli</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- Driver of the LLM extension: rule-based planner (the fallback). Next: llm-ollama -->
         <dependency>
             <groupId>io.aegisops</groupId>
