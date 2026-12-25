@@ -42,6 +42,12 @@
             <artifactId>commander-ws-kafka</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Publishes aegis.remediation.completed when an incident ends (shield closes the anomaly) -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>commander-dal-messaging</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- gRPC clients of the other two modules: they implement TelemetryModule / ShieldModule by calling
              telemetry-app (9191) and shield-app (9192). They step aside when the demo mode provides the facade. -->
         <dependency>
@@ -54,10 +60,16 @@
             <artifactId>shield-service-grpc-cli</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Driver of the LLM extension: rule-based planner (the fallback). Next: llm-ollama -->
+        <!-- Drivers of the LLM extension: the rule-based planner (always there, the fallback) and the LLM planner
+             (LangChain4j + Ollama + RAG on pgvector), switched on with aegis.llm.ollama.enabled=true -->
         <dependency>
             <groupId>io.aegisops</groupId>
             <artifactId>llm-rules</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>llm-ollama</artifactId>
             <version>${project.version}</version>
         </dependency>
 
@@ -69,10 +81,21 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- /actuator/prometheus: metrics scraped by Prometheus (deploy/prometheus), shown in Grafana (M3, observability) -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+            <scope>runtime</scope>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- The app test runs against a real PostgreSQL started by Testcontainers (Docker must be running) -->
