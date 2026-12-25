@@ -25,12 +25,13 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The whole commander app on a real PostgreSQL (Docker must be running): Spring starts, Flyway creates the 5 tables,
+ * The whole commander app on a real PostgreSQL (Docker must be running): Spring starts, Flyway creates the 6 tables,
  * Hibernate validates the entities, and the facade works end to end (service-impl → dal-jpa → PostgreSQL).
  * Catches wiring mistakes (missing bean, bad config) as soon as a new pyramid layer is added to the app.
  */
 // No Kafka, no shield / telemetry in this test: the listener and the saga stay off.
-@SpringBootTest(properties = {"spring.kafka.listener.auto-startup=false", "aegis.saga.enabled=false"})
+@SpringBootTest(properties = {"spring.kafka.listener.auto-startup=false", "aegis.saga.enabled=false", "aegis.events.enabled=false",
+        "aegisops.security.jwt.secret=a-test-secret-that-is-at-least-32-bytes-long"})
 @Testcontainers
 class CommanderApplicationTest {
 
@@ -47,15 +48,15 @@ class CommanderApplicationTest {
     JdbcTemplate jdbc;
 
     @Test
-    void contextLoads_andFlywayCreatedTheFiveTables() {
+    void contextLoads_andFlywayCreatedTheSixTables() {
         Integer applied = jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class);
         List<String> tables = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
                 String.class);
 
-        assertThat(applied).isEqualTo(5);
-        assertThat(tables).contains("incident", "remediation_step", "runbook", "ai_decision", "postmortem");
+        assertThat(applied).isEqualTo(6);                     // V1..V6 (V6: runbook_chunk, pgvector, for the RAG)
+        assertThat(tables).contains("incident", "remediation_step", "runbook", "ai_decision", "postmortem", "runbook_chunk");
     }
 
     @Test

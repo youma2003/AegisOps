@@ -54,6 +54,12 @@
     button:disabled { opacity: .5; cursor: wait; }
     .callout { background: #b4480f14; border: 1px solid #b4480f55; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
     .error { color: var(--bad); margin-top: 10px; }
+    #login { position: fixed; inset: 0; background: #18202ecc; display: none; align-items: center; justify-content: center; z-index: 10; }
+    #login form { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; width: 300px; }
+    #login input { width: 100%; box-sizing: border-box; margin: 6px 0 12px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+    #login button { width: 100%; background: var(--accent); }
+    .user { color: var(--muted); font-size: 13px; margin-right: 12px; }
+    .user a { color: var(--accent); cursor: pointer; margin-left: 6px; }
   </style>
 </head>
 <body>
@@ -62,8 +68,20 @@
     <h1>AegisOps · Commander</h1>
     <div class="sub">AI incident responder · decide → act → report</div>
   </div>
-  <div class="live"><span class="dot" id="dot"></span><span id="live">connecting…</span></div>
+  <div><span class="user" id="user"></span><span class="live"><span class="dot" id="dot"></span><span id="live">connecting…</span></span></div>
 </header>
+
+<!-- Sign in: shield-app issues the token (passed on by POST /ui/login); VIEWER reads, SRE approves or rejects -->
+<div id="login">
+  <form id="login-form">
+    <h2>Sign in</h2>
+    <div class="meta">Shield account (VIEWER, SRE or ADMIN)</div>
+    <input id="login-user" placeholder="username" autocomplete="username" required>
+    <input id="login-password" type="password" placeholder="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    <div class="error" id="login-error"></div>
+  </form>
+</div>
 
 <main>
   <section>
@@ -85,9 +103,49 @@
   const time = (iso) => iso ? new Date(iso).toLocaleTimeString() : "—";
   const badge = (status) => `<span class="badge s-${esc(status)}">${esc(status.replace("_", " "))}</span>`;
 
-  async function getJson(url, options) {
-    const response = await fetch(url, options);
+  // ---- Sign in: the JWT stays in this tab only (sessionStorage) and goes with every API call ----
+  let token = sessionStorage.getItem("aegis.token");
+
+  function claims(jwt) {
+    try { return JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return {}; }
+  }
+  function showUser() {
+    const c = token ? claims(token) : {};
+    document.getElementById("user").innerHTML = token
+      ? `${esc(c.sub)} · ${esc((c.roles || []).join(", "))}<a id="logout">sign out</a>` : "";
+    if (token) document.getElementById("logout").onclick = () => signOut();
+  }
+  function signOut() {
+    token = null;
+    sessionStorage.removeItem("aegis.token");
+    showUser();
+    document.getElementById("login").style.display = "flex";
+  }
+  document.getElementById("login-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const response = await fetch("/ui/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: document.getElementById("login-user").value,
+                             password: document.getElementById("login-password").value }) });
     const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.token) {
+      document.getElementById("login-error").textContent = body?.detail || "Sign-in failed";
+      return;
+    }
+    token = body.token;
+    sessionStorage.setItem("aegis.token", token);
+    document.getElementById("login-password").value = "";
+    document.getElementById("login-error").textContent = "";
+    document.getElementById("login").style.display = "none";
+    showUser();
+    refresh();
+  };
+
+  async function getJson(url, options = {}) {
+    if (!token) { signOut(); throw new Error("Please sign in"); }
+    const response = await fetch(url, { ...options, headers: { ...(options.headers || {}), Authorization: "Bearer " + token } });
+    const body = await response.json().catch(() => null);
+    if (response.status === 401) { signOut(); throw new Error("Session expired: please sign in again"); }
+    if (response.status === 403) throw new Error("Your role cannot do this (approving needs SRE)");
     if (!response.ok) throw new Error(body?.detail || response.statusText);
     return body;
   }
@@ -170,7 +228,7 @@
   async function decide(id, verb) {
     document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
     try {
-      await getJson(`${api}/incidents/${id}/${verb}`, { method: "POST", headers: { "X-Actor": "sre.demo" } });
+      await getJson(`${api}/incidents/${id}/${verb}`, { method: "POST" });     // the actor is the signed-in user
       await refresh();
     } catch (e) {
       document.getElementById("error").textContent = e.message;
@@ -178,8 +236,9 @@
     }
   }
 
-  refresh();
-  setInterval(refresh, 2000);
+  showUser();
+  if (token) refresh(); else signOut();
+  setInterval(() => { if (token) refresh(); }, 2000);
 </script>
 </body>
 </html>

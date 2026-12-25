@@ -38,12 +38,15 @@ class CommanderModuleImpl implements CommanderModule {
     private final RunbookCrudService runbooks;
     private final SagaRunner sagas;
     private final PostmortemWriter writer;
+    private final CompletionReporter reporter;
 
     CommanderModuleImpl(IncidentLifecycleService lifecycle, RemediationPlanningService planning,
                         IncidentCrudService incidents, RemediationStepCrudService steps,
                         AiDecisionCrudService decisions, PostmortemCrudService postmortems,
-                        RunbookCrudService runbooks, SagaRunner sagas, PostmortemWriter writer) {
+                        RunbookCrudService runbooks, SagaRunner sagas, PostmortemWriter writer,
+                        CompletionReporter reporter) {
         this.writer = writer;
+        this.reporter = reporter;
         this.lifecycle = lifecycle;
         this.planning = planning;
         this.incidents = incidents;
@@ -70,6 +73,7 @@ class CommanderModuleImpl implements CommanderModule {
         if (!toPlan) {
             return incident;
         }
+        reporter.opened(incident);
         Incident planned;
         try {
             planned = planning.plan(incident, alert.suspectIps());
@@ -78,6 +82,9 @@ class CommanderModuleImpl implements CommanderModule {
         }
         if (planned.status() == IncidentStatus.PLANNED) {
             sagas.start(planned.id());
+        } else if (planned.status() == IncidentStatus.ESCALATED) {
+            writer.write(planned, "No runbook matches a " + planned.type() + " incident: nothing was executed, a human takes over.");
+            reporter.report(planned);
         }
         return planned;
     }
@@ -126,6 +133,7 @@ class CommanderModuleImpl implements CommanderModule {
     public Incident reject(UUID incidentId, String actor) {
         Incident rejected = lifecycle.reject(incidentId, actor);
         writer.write(rejected, "The plan was rejected by " + actor + ": nothing was executed, a human takes over.");
+        reporter.report(rejected);
         return rejected;
     }
 

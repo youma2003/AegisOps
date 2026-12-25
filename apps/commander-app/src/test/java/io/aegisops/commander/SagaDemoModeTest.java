@@ -32,7 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         "aegis.demo.simulated-peers=true",
         "aegis.demo.simulated-latency-ms=0",
         "aegis.saga.verify.interval-ms=0",
-        "aegis.saga.retry-delay-ms=0"})
+        "aegis.saga.retry-delay-ms=0",
+        "aegis.events.enabled=false",
+        "aegisops.security.jwt.secret=a-test-secret-that-is-at-least-32-bytes-long"})                     // no Kafka in this test
 @Testcontainers
 class SagaDemoModeTest {
 

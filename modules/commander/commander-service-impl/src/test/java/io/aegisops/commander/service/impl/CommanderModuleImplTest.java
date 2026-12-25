@@ -7,7 +7,10 @@ import io.aegisops.commander.infra.IncidentStatus;
 import io.aegisops.commander.infra.Postmortem;
 import io.aegisops.commander.infra.RemediationStep;
 import io.aegisops.commander.infra.Runbook;
+import io.aegisops.commander.infra.RemediationOutcome;
+import io.aegisops.commander.infra.DecidedBy;
 import io.aegisops.commander.infra.event.AnomalyAlert;
+import io.aegisops.commander.infra.event.RemediationCompletedPayload;
 import io.aegisops.commander.llm.api.Plan;
 import io.aegisops.commander.llm.api.PlanRequest;
 import io.aegisops.commander.llm.api.PlannedStep;
@@ -70,6 +73,10 @@ class CommanderModuleImplTest {
     FakeServices.FakeShield shield;
     FakeServices.FakeTelemetry telemetry;
     SagaRunner sagaRunner;
+    /** What was published on aegis.remediation.completed. */
+    final List<RemediationCompletedPayload> published = new java.util.ArrayList<>();
+    /** Business metrics (Prometheus in the app). */
+    final io.micrometer.core.instrument.simple.SimpleMeterRegistry meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
 
     private CommanderModuleImpl build(InMemoryRepositories.Incidents incidentRepository, RemediationPlanner planner) {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -82,12 +89,13 @@ class CommanderModuleImplTest {
         StepActions actions = new StepActions(shield, telemetry);
         RemediationVerifier verifier = new RemediationVerifier(actions,
                 new RemediationVerifier.Settings(3, 6, 0, 1000, 80, 70, 500), Pause.NONE);
-        RemediationSaga saga = new RemediationSaga(incidents, steps, actions, verifier, writer, clock, 3, 0, Pause.NONE);
+        CompletionReporter reporter = new CompletionReporter(published::add, decisions, steps, meters);
+        RemediationSaga saga = new RemediationSaga(incidents, steps, actions, verifier, writer, reporter, clock, 3, 0, Pause.NONE);
         sagaRunner = new SagaRunner(saga, incidents, new DirectExecutorService());
         return new CommanderModuleImpl(
                 new IncidentLifecycleService(incidents, clock),
                 new RemediationPlanningService(incidents, decisions, steps, runbooks, planner, clock),
-                incidents, steps, decisions, postmortems, runbooks, sagaRunner, writer);
+                incidents, steps, decisions, postmortems, runbooks, sagaRunner, writer, reporter);
     }
 
     /** A planner like the rule-based one: DDoS → RB-01 → block each IP, then verify. */
@@ -213,6 +221,47 @@ class CommanderModuleImplTest {
         }
 
         @Test
+        void resolved_publishesTheOutcome_soShieldClosesTheAnomaly() {
+            Incident waiting = withSaga.openIncident(alert("an-event"));
+            assertThat(published).isEmpty();                              // nothing while it is still open
+
+            withSaga.approve(waiting.id(), "alice.sre");
+
+            assertThat(meters.get("aegis.incidents.opened").tag("type", "DDOS").counter().count()).isEqualTo(1);
+            assertThat(meters.get("aegis.incidents.closed").tag("outcome", "RESOLVED").counter().count()).isEqualTo(1);
+            assertThat(meters.get("aegis.incident.duration").tag("outcome", "RESOLVED").timer().count()).isEqualTo(1);
+
+            assertThat(published).singleElement().satisfies(event -> {
+                assertThat(event.incidentId()).isEqualTo(waiting.id().toString());
+                assertThat(event.anomalyId()).isEqualTo("an-event");
+                assertThat(event.serverId()).isEqualTo("web-01");
+                assertThat(event.status()).isEqualTo(RemediationOutcome.RESOLVED);
+                assertThat(event.runbookId()).isEqualTo("RB-01");
+                assertThat(event.durationMs()).isZero();                  // fixed clock
+                assertThat(event.actions()).extracting(RemediationCompletedPayload.Action::type,
+                                RemediationCompletedPayload.Action::target, RemediationCompletedPayload.Action::result)
+                        .containsExactly(
+                                org.assertj.core.groups.Tuple.tuple(ActionType.BLOCK_IP, "203.0.113.7", "OK"),
+                                org.assertj.core.groups.Tuple.tuple(ActionType.BLOCK_IP, "203.0.113.8", "OK"),
+                                org.assertj.core.groups.Tuple.tuple(ActionType.VERIFY, "web-01", "OK"));
+            });
+        }
+
+        @Test
+        void compensated_publishesCompensated_withTheUndoneSteps() {
+            shield.failingIps.add("203.0.113.8");
+            Incident waiting = withSaga.openIncident(alert("an-undo-event"));
+
+            withSaga.approve(waiting.id(), "alice.sre");
+
+            assertThat(published).singleElement().satisfies(event -> {
+                assertThat(event.status()).isEqualTo(RemediationOutcome.COMPENSATED);
+                assertThat(event.actions()).extracting(RemediationCompletedPayload.Action::result)
+                        .containsExactly("COMPENSATED", "FAILED");
+            });
+        }
+
+        @Test
         void reject_executesNothing_andWritesWhy() {
             Incident waiting = withSaga.openIncident(alert("an-no"));
 
@@ -220,6 +269,10 @@ class CommanderModuleImplTest {
 
             assertThat(calls.log).isEmpty();
             assertThat(withSaga.getPostmortem(waiting.id()).markdown()).contains("ESCALATED", "rejected by alice.sre");
+            assertThat(published).singleElement().satisfies(event -> {
+                assertThat(event.status()).isEqualTo(RemediationOutcome.ESCALATED);
+                assertThat(event.actions()).isEmpty();
+            });
         }
     }
 
@@ -269,6 +322,11 @@ class CommanderModuleImplTest {
             assertThat(withPlanner.listSteps(incident.id())).isEmpty();
             assertThat(withPlanner.getDecision(incident.id())).get()
                     .satisfies(d -> assertThat(d.runbookId()).isNull());
+            assertThat(withPlanner.getPostmortem(incident.id()).markdown()).contains("No runbook matches");
+            assertThat(published).singleElement().satisfies(event -> {
+                assertThat(event.status()).isEqualTo(RemediationOutcome.ESCALATED);
+                assertThat(event.decidedBy()).isEqualTo(DecidedBy.FALLBACK);
+            });
         }
 
         @Test

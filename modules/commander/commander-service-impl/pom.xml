@@ -27,6 +27,11 @@
             <artifactId>commander-dal-api</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Business metrics (incidents opened / closed, time to close = MTTR), exported by the app to Prometheus -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-core</artifactId>
+        </dependency>
         <!-- The saga acts through the OTHER modules' facades only (apex to apex): shield blocks IPs, telemetry
              isolates / restarts servers and gives the live metrics. In the app, they are provided by the gRPC clients
              (*-service-grpc-cli); in the tests, by in-memory fakes. -->

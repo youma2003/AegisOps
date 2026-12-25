@@ -40,6 +40,7 @@ class RemediationSaga {
     private final StepActions actions;
     private final RemediationVerifier verifier;
     private final PostmortemWriter postmortems;
+    private final CompletionReporter reporter;
     private final Clock clock;
     private final int maxAttempts;
     private final long retryDelayMs;
@@ -47,20 +48,22 @@ class RemediationSaga {
 
     @Autowired
     RemediationSaga(IncidentCrudService incidents, RemediationStepCrudService steps, StepActions actions,
-                    RemediationVerifier verifier, PostmortemWriter postmortems,
+                    RemediationVerifier verifier, PostmortemWriter postmortems, CompletionReporter reporter,
                     @Value("${aegis.saga.max-attempts:3}") int maxAttempts,
                     @Value("${aegis.saga.retry-delay-ms:500}") long retryDelayMs) {
-        this(incidents, steps, actions, verifier, postmortems, Clock.systemUTC(), maxAttempts, retryDelayMs, Pause.REAL);
+        this(incidents, steps, actions, verifier, postmortems, reporter, Clock.systemUTC(), maxAttempts, retryDelayMs,
+                Pause.REAL);
     }
 
     RemediationSaga(IncidentCrudService incidents, RemediationStepCrudService steps, StepActions actions,
-                    RemediationVerifier verifier, PostmortemWriter postmortems, Clock clock,
+                    RemediationVerifier verifier, PostmortemWriter postmortems, CompletionReporter reporter, Clock clock,
                     int maxAttempts, long retryDelayMs, Pause pause) {
         this.incidents = incidents;
         this.steps = steps;
         this.actions = actions;
         this.verifier = verifier;
         this.postmortems = postmortems;
+        this.reporter = reporter;
         this.clock = clock;
         this.maxAttempts = maxAttempts;
         this.retryDelayMs = retryDelayMs;
@@ -170,11 +173,16 @@ class RemediationSaga {
         return closed;
     }
 
-    /** Writes the post-mortem first, then stores the closed incident: whoever sees it closed also finds its report. */
+    /**
+     * Writes the post-mortem first, then stores the closed incident: whoever sees it closed also finds its report.
+     * Then tells the other modules (aegis.remediation.completed): shield closes the anomaly of a RESOLVED incident.
+     */
     private Incident close(Incident incident, IncidentStatus target, String summary) {
         Incident closed = incident.moveTo(target, clock.instant());
         postmortems.write(closed, summary);
-        return incidents.save(closed);
+        Incident saved = incidents.save(closed);
+        reporter.report(saved);
+        return saved;
     }
 
     private Incident move(Incident incident, IncidentStatus target) {
