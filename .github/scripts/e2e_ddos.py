@@ -80,10 +80,10 @@ def step1_apps_up():
         codes = {
             "telemetry": call("GET", "/telemetry/api/v1/servers", headers=TELEMETRY)[0],
             "shield": call("GET", "/shield/api/v1/rules")[0],          # 401 = up, and secured
-            "commander": call("GET", "/commander/api/v1/incidents")[0],
+            "commander": call("GET", "/commander/api/v1/incidents")[0],   # 401 = up, and secured (core-ws JWT)
         }
-        return codes if codes == {"telemetry": 200, "shield": 401, "commander": 200} else False
-    wait_for("telemetry 200, shield 401 (secured), commander 200 through Nginx", all_up, 240, 3)
+        return codes if codes == {"telemetry": 200, "shield": 401, "commander": 401} else False
+    wait_for("telemetry 200, shield 401 and commander 401 (secured) through Nginx", all_up, 240, 3)
     wait_for(f"live metrics of {SERVER} (telemetry registered the fleet on the probe)", metrics, 90)
     log(f"✔ 1. the 3 apps answer through Nginx; {SERVER} sends metrics")
 
@@ -120,9 +120,9 @@ def step3_detected(auth, attackers, started_at):
     return a
 
 
-def step4_one_incident(anomaly):
+def step4_one_incident(auth, anomaly):
     def incidents():
-        status, items = call("GET", "/commander/api/v1/incidents")
+        status, items = call("GET", "/commander/api/v1/incidents", headers=auth)   # shield's token works on commander
         found = [i for i in (items or []) if i["anomalyId"] == anomaly["anomalyId"]] if status == 200 else []
         return found or None
     found = wait_for(f"commander incident for {anomaly['anomalyId']}", incidents, 30)
@@ -179,7 +179,7 @@ def main():
             call("DELETE", f"/shield/api/v1/blocklist/{ip}", headers=auth)
         started_at = step2_ddos()
         anomaly = step3_detected(auth, attackers, started_at)
-        step4_one_incident(anomaly)
+        step4_one_incident(auth, anomaly)
         step5_block(auth, attackers)
         step6_kill_replica()
     except StepFailed as e:

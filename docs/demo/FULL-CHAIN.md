@@ -99,10 +99,32 @@ replayed in order. Expired blocks are ignored.
 Checked live on 24 December: blocks applied 0.2 s before `ChaosStoppedEvent`, attacker traffic at 0 from the next
 second.
 
+## Closing the loop and who may approve
+
+- When the incident ends, commander publishes `AutoRemediationCompletedEvent` on `aegis.remediation.completed`; shield
+  closes the anomaly of a `RESOLVED` incident (`resolvedAt` set). Checked live on 24 December: incident `RESOLVED`
+  13 s after the attack started, anomaly closed 0.1 s later.
+- Commander's API needs a JWT signed by shield (core-ws, same `AEGIS_JWT_SECRET`): VIEWER reads, SRE approves or
+  rejects, ADMIN creates runbooks. The dashboard proxy sends shield's admin token, so **Approve plan** is recorded as
+  approved by `admin`. Commander's own page (http://localhost:8084) asks for a shield account.
+
+## With the AI planner and Grafana
+
+```bash
+ollama pull llama3.2 && ollama pull nomic-embed-text                 # once
+AEGIS_LLM_ENABLED=true docs/demo/start-demo.sh start                  # commander plans with the LLM
+docker compose -f deploy/docker-compose.yml --profile monitoring up -d   # Prometheus :9090, Grafana :3000
+```
+
+commander loads both models in the background at start-up (`LLM warm-up done in 12 s`). Checked live on 24 December:
+DDoS → plan by **llama3.2** in 2 to 8 s, RB-01 with both attacker IPs, confidence 0.95 → **no approval needed**
+(≥ 0.7) → RESOLVED in 14 s, anomaly closed. A latency alert with no runbook: the model proposed RB-04, **PlanGuard
+refused it** (`runbook RB-04 is for [SERVER_DOWN], not LATENCY_DEGRADATION`), the rules escalated it to a human.
+Grafana (**AegisOps overview**) shows both incidents, the MTTR, the LLM latency and `invalid-plan` = 1.
+Without Ollama, or if it is slow, everything works as above with the rule-based plan (60 %, approval needed).
+
 ## Known limits
 
-- Shield's anomaly stays `active` after the incident is resolved: commander does not publish
-  `aegis.remediation.completed` yet (M3, week 8 plan).
 - The plan still ends with `STOP_CHAOS`, so in this demo blocking and stopping happen within a second of each other.
   To see blocking alone end the attack, block both attackers with shield's `POST /api/v1/blocklist` (admin JWT)
   while the DDoS runs, without approving the plan.

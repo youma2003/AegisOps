@@ -92,7 +92,10 @@ AegisOps/
 ├── aegis-proto/               Java gRPC stubs generated from proto/
 ├── proto/                     gRPC contracts (.proto)
 ├── events/                    Kafka event JSON Schemas + examples
-├── deploy/                    docker-compose: PostgreSQL + pgvector, Kafka (KRaft), Ollama
+├── extensions/                extension APIs: llm-service-api (RemediationPlanner)
+├── drivers/                   its drivers: llm-rules (fallback), llm-ollama (LangChain4j + Ollama + RAG)
+├── architecture-tests/        ArchUnit: the Pyramid rules, checked on every build
+├── deploy/                    docker-compose: PostgreSQL + pgvector, Kafka (KRaft), Ollama, Prometheus, Grafana
 └── .github/                   CI, PR and issue templates
 ```
 
@@ -132,7 +135,16 @@ This starts PostgreSQL (with `telemetry_db`, `shield_db`, `commander_db`), Kafka
 `.dlq`, and Ollama. The first time, pull the model:
 
 ```bash
-docker exec -it aegisops-ollama-1 ollama pull llama3.2
+docker exec -it aegisops-ollama-1 ollama pull llama3.2           # the chat model
+docker exec -it aegisops-ollama-1 ollama pull nomic-embed-text   # the embeddings for RAG
+```
+
+The LLM planner is off unless `AEGIS_LLM_ENABLED=true` (see [docs/NicheIntegration-M3.md](docs/NicheIntegration-M3.md)).
+
+Metrics and dashboards (optional):
+
+```bash
+docker compose -f deploy/docker-compose.yml --profile monitoring up -d   # Prometheus :9090, Grafana :3000
 ```
 
 From your IDE, Kafka is on `localhost:9094`; containers use `kafka:9092`.
@@ -152,6 +164,7 @@ cp .env.example .env      # then replace the CHANGE_ME values
 ./mvnw -pl core,modules -amd verify             # the Pyramid: core + modules + the 3 apps
 ./mvnw -pl shield-engine -am verify             # one service
 ./mvnw -pl apps/shield-app -am verify           # one app (telemetry-app, shield-app, commander-app)
+./mvnw -pl architecture-tests -am verify        # the Pyramid rules (ArchUnit)
 ```
 
 ```bash
@@ -171,6 +184,7 @@ On Windows, use `mvnw.cmd` instead of `./mvnw`.
 | commander-app | HTTP 8084 |
 | aegis-probe | gRPC 50051 · HTTP 2112 |
 | PostgreSQL · Kafka · Ollama | 5432 · 9092 (host 9094) · 11434 |
+| Prometheus · Grafana | 9090 · 3000 |
 
 ## Contracts
 
