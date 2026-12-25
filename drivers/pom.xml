@@ -18,6 +18,7 @@
     <name>drivers (extension implementations)</name>
 
     <modules>
-        <module>llm-rules</module>   <!-- M3: rule-based RemediationPlanner (fallback); later llm-ollama -->
+        <module>llm-rules</module>   <!-- M3: rule-based RemediationPlanner (the fallback) -->
+        <module>llm-ollama</module>  <!-- M3: LangChain4j + Ollama planner with RAG over the runbooks (pgvector) -->
     </modules>
 </project>

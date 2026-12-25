@@ -36,11 +36,17 @@ class CommanderModuleImpl implements CommanderModule {
     private final AiDecisionCrudService decisions;
     private final PostmortemCrudService postmortems;
     private final RunbookCrudService runbooks;
+    private final SagaRunner sagas;
+    private final PostmortemWriter writer;
+    private final CompletionReporter reporter;
 
     CommanderModuleImpl(IncidentLifecycleService lifecycle, RemediationPlanningService planning,
                         IncidentCrudService incidents, RemediationStepCrudService steps,
                         AiDecisionCrudService decisions, PostmortemCrudService postmortems,
-                        RunbookCrudService runbooks) {
+                        RunbookCrudService runbooks, SagaRunner sagas, PostmortemWriter writer,
+                        CompletionReporter reporter) {
+        this.writer = writer;
+        this.reporter = reporter;
         this.lifecycle = lifecycle;
         this.planning = planning;
         this.incidents = incidents;
@@ -48,6 +54,7 @@ class CommanderModuleImpl implements CommanderModule {
         this.decisions = decisions;
         this.postmortems = postmortems;
         this.runbooks = runbooks;
+        this.sagas = sagas;
     }
 
     // ---- Incidents opened from alerts ----
@@ -55,6 +62,7 @@ class CommanderModuleImpl implements CommanderModule {
     /**
      * Opens the incident (idempotent), then plans it once: a repeated alert returns the incident as it is.
      * If two instances plan the same incident at the same time, the loser returns the stored state.
+     * A plan that needs no human (PLANNED) starts the saga at once.
      */
     @Override
     public Incident openIncident(AnomalyAlert alert) {
@@ -65,11 +73,20 @@ class CommanderModuleImpl implements CommanderModule {
         if (!toPlan) {
             return incident;
         }
+        reporter.opened(incident);
+        Incident planned;
         try {
-            return planning.plan(incident, alert.suspectIps());
+            planned = planning.plan(incident, alert.suspectIps());
         } catch (DataIntegrityViolationException | ConcurrencyFailureException planningRace) {
             return incidents.get(incident.id());
         }
+        if (planned.status() == IncidentStatus.PLANNED) {
+            sagas.start(planned.id());
+        } else if (planned.status() == IncidentStatus.ESCALATED) {
+            writer.write(planned, "No runbook matches a " + planned.type() + " incident: nothing was executed, a human takes over.");
+            reporter.report(planned);
+        }
+        return planned;
     }
 
     // ---- Incidents, read by the dashboard ----
@@ -103,14 +120,21 @@ class CommanderModuleImpl implements CommanderModule {
 
     // ---- Human in the loop ----
 
+    /** The SRE approves: the incident goes to REMEDIATING and the saga starts in the background. */
     @Override
     public Incident approve(UUID incidentId, String actor) {
-        return lifecycle.approve(incidentId, actor);
+        Incident approved = lifecycle.approve(incidentId, actor);
+        sagas.start(approved.id());
+        return approved;
     }
 
+    /** The SRE rejects: nothing is executed, the incident is escalated and its post-mortem says why. */
     @Override
     public Incident reject(UUID incidentId, String actor) {
-        return lifecycle.reject(incidentId, actor);
+        Incident rejected = lifecycle.reject(incidentId, actor);
+        writer.write(rejected, "The plan was rejected by " + actor + ": nothing was executed, a human takes over.");
+        reporter.report(rejected);
+        return rejected;
     }
 
     // ---- Post-mortems ----

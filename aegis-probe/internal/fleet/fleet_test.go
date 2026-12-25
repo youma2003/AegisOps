@@ -121,3 +121,79 @@ func TestRestart_downForAFewSeconds_thenUp(t *testing.T) {
 		t.Errorf("status = %s, want UP", m.Status)
 	}
 }
+
+func TestBlockIP_dropsTheAttackersTraffic_andAllBlockedBringsTheServerBackUp(t *testing.T) {
+	f, _ := newFleet(t)
+	if _, err := f.StartChaos(ddos, 0); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := f.Snapshot("web-01"); m.Status != StatusDegraded {
+		t.Fatalf("under DDoS: status %s, want DEGRADED", m.Status)
+	}
+
+	f.BlockIP("203.0.113.7", "web-01", time.Time{})
+	web := trafficOf(f, "web-01")
+	if n := requestsFrom(web, "203.0.113.7"); n != 0 {
+		t.Errorf("blocked attacker still sends %d req/s", n)
+	}
+	if n := requestsFrom(web, "198.51.100.23"); n <= 500 {
+		t.Errorf("unblocked attacker sends %d req/s, want > 500", n)
+	}
+
+	f.BlockIP("198.51.100.23", "web-01", time.Time{})
+	m, _ := f.Snapshot("web-01")
+	if m.Status != StatusUp || m.RequestsPerSec > 200 {
+		t.Errorf("all attackers blocked: status %s, %d req/s; want UP with normal traffic", m.Status, m.RequestsPerSec)
+	}
+}
+
+func TestBlockIP_onOneServer_doesNotTouchTheOthers_butAnEmptyServerMeansEveryServer(t *testing.T) {
+	f, _ := newFleet(t)
+	f.BlockIP("10.0.0.15", "web-01", time.Time{})
+	if requestsFrom(trafficOf(f, "web-01"), "10.0.0.15") != 0 {
+		t.Error("10.0.0.15 not blocked on web-01")
+	}
+	if requestsFrom(trafficOf(f, "db-01"), "10.0.0.15") == 0 {
+		t.Error("a block on web-01 also dropped 10.0.0.15 on db-01")
+	}
+
+	f.BlockIP("10.0.0.22", "", time.Time{})
+	for _, id := range []string{"web-01", "db-01"} {
+		if requestsFrom(trafficOf(f, id), "10.0.0.22") != 0 {
+			t.Errorf("a block on every server did not drop 10.0.0.22 on %s", id)
+		}
+	}
+}
+
+func TestUnblockIP_letsTheTrafficBackIn(t *testing.T) {
+	f, _ := newFleet(t)
+	if _, err := f.StartChaos(ddos, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.BlockIP("203.0.113.7", "web-01", time.Time{})
+	f.UnblockIP("203.0.113.7", "web-01")
+	f.UnblockIP("192.0.2.99", "web-01") // never blocked: no-op
+
+	if n := requestsFrom(trafficOf(f, "web-01"), "203.0.113.7"); n <= 500 {
+		t.Errorf("unblocked attacker sends %d req/s, want > 500 again", n)
+	}
+}
+
+func TestBlockIP_expires_andAnAlreadyExpiredBlockIsIgnored(t *testing.T) {
+	f, now := newFleet(t)
+	f.BlockIP("10.0.0.15", "web-01", now.Add(10*time.Second))
+	f.BlockIP("10.0.0.22", "web-01", now.Add(-time.Hour)) // replayed old event, already over
+
+	web := trafficOf(f, "web-01")
+	if requestsFrom(web, "10.0.0.15") != 0 {
+		t.Error("10.0.0.15 not blocked before its expiry")
+	}
+	if requestsFrom(web, "10.0.0.22") == 0 {
+		t.Error("an already-expired block still drops 10.0.0.22")
+	}
+
+	*now = now.Add(10 * time.Second)
+	if requestsFrom(trafficOf(f, "web-01"), "10.0.0.15") == 0 {
+		t.Error("10.0.0.15 still blocked after its expiry")
+	}
+}

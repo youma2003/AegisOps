@@ -2,7 +2,7 @@
 AegisOps live demo dashboard: serves dashboard.html and forwards its API calls (same origin, so no CORS needed).
 
     /telemetry/api/v1/...  ->  telemetry-app  (default http://localhost:8081), adds X-API-Key
-    /commander/api/v1/...  ->  commander-app  (default http://localhost:8084), forwards X-Actor
+    /commander/api/v1/...  ->  commander-app  (default http://localhost:8084), with the same shield JWT (commander checks it)
     /shield/api/v1/...     ->  shield-app     (default http://localhost:8082), logs in and adds the JWT;
                                only the reads the page needs + unblocking an IP (the demo's reset)
 
@@ -97,12 +97,13 @@ class Handler(BaseHTTPRequestHandler):
         if prefix == "/telemetry":
             req.add_header("X-API-Key", API_KEY)
         try:
-            if prefix == "/shield":
+            # shield signs the token; commander checks the same token (core-ws), so one login serves both
+            if prefix in ("/shield", "/commander"):
                 req.add_header("Authorization", "Bearer " + shield_token())
             try:
                 resp = urllib.request.urlopen(req, timeout=5)
             except urllib.error.HTTPError as e:
-                if prefix != "/shield" or e.code != 401:
+                if prefix not in ("/shield", "/commander") or e.code != 401:
                     raise
                 req.add_header("Authorization", "Bearer " + shield_token(refresh=True))
                 resp = urllib.request.urlopen(req, timeout=5)

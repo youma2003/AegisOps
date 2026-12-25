@@ -1,0 +1,5 @@
+# Build context = sources only
+bin/
+*.exe
+Dockerfile
+.dockerignore
