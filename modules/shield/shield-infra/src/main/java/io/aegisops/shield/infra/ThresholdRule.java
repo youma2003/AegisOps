@@ -22,6 +22,12 @@ public record ThresholdRule(
         AnomalyType anomalyType,
         boolean enabled) {
 
+    /**
+     * The longest window shield-engine accepts (its Rule record). It refuses the whole rule set when one rule is
+     * longer, so shield must never let such a rule in.
+     */
+    public static final int MAX_WINDOW_S = 3600;
+
     public ThresholdRule {
         Checks.notNull(id, "id");
         Checks.notNull(metric, "metric");

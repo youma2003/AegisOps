@@ -4,6 +4,7 @@ import io.aegisops.core.infra.AnomalyType;
 import io.aegisops.core.infra.Severity;
 import io.aegisops.shield.infra.Metric;
 import io.aegisops.shield.infra.Operator;
+import io.aegisops.shield.infra.ThresholdRule;
 import io.aegisops.shield.service.api.RuleRequest;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -20,7 +21,7 @@ public record RuleBody(
         @NotNull Metric metric,
         @NotNull Operator operator,
         @NotNull Double value,
-        @NotNull @Min(1) @Max(86_400) Integer windowS,
+        @NotNull @Min(1) @Max(ThresholdRule.MAX_WINDOW_S) Integer windowS,
         @NotNull Severity severity,
         @NotNull AnomalyType anomalyType,
         Boolean enabled) {

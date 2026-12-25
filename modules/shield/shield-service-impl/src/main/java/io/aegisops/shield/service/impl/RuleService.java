@@ -73,6 +73,9 @@ public class RuleService {
     /** The record's constructor checks every field (ValidationException, 400). */
     private static ThresholdRule toRule(UUID id, RuleRequest r) {
         Checks.notNull(r, "rule");
+        // Checked here, not in the record: a rule stored before this limit must stay readable, to be corrected.
+        Checks.isTrue(r.windowS() <= ThresholdRule.MAX_WINDOW_S,
+                "windowS must be at most " + ThresholdRule.MAX_WINDOW_S + " seconds");
         return new ThresholdRule(id, r.metric(), r.operator(), r.value(), r.windowS(), r.severity(),
                 r.anomalyType(), r.enabled());
     }

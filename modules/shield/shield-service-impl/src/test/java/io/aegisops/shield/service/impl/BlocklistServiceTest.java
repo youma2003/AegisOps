@@ -162,6 +162,31 @@ class BlocklistServiceTest {
         verify(f.events, times(1)).ipUnblocked(any(), anyString());
     }
 
+    @Test
+    void purge_ipBlockedAgain_deletesTheOldBlockButSendsNoUnblock() {
+        f.shield.blockIpManually("198.51.100.1", "web-01", "first", 1, "alice");
+        f.shield.blockIpManually("198.51.100.2", "web-01", "first", 1, "alice");
+        f.clock.advanceSeconds(70);
+        f.shield.blockIpManually("198.51.100.1", "web-01", "same server", 0, "alice");
+        f.shield.blockIpManually("198.51.100.2", null, "every server", 0, "alice");
+
+        assertThat(f.blocklist.purgeExpired()).isEqualTo(2);
+
+        assertThat(f.shield.listActiveBlocks()).hasSize(2);
+        verify(f.events, never()).ipUnblocked(any(), anyString());
+    }
+
+    @Test
+    void purge_ipBlockedOnAnotherServerOnly_stillSendsTheUnblock() {
+        f.shield.blockIpManually("198.51.100.1", "web-01", "short", 1, "alice");
+        f.shield.blockIpManually("198.51.100.1", "web-02", "permanent", 0, "alice");
+        f.clock.advanceSeconds(70);
+
+        assertThat(f.blocklist.purgeExpired()).isEqualTo(1);
+
+        verify(f.events, times(1)).ipUnblocked(argThat(p -> "web-01".equals(p.serverId())), anyString());
+    }
+
     // ---- reputation ----
 
     @Test

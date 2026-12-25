@@ -201,6 +201,16 @@ class ShieldRestTest {
     }
 
     @Test
+    void rules_windowLongerThanTheEngineAcceptsIs400() throws Exception {
+        mvc.perform(post("/api/v1/rules").header("Authorization", bearer("root", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(RULE_JSON.replace("\"windowS\":5", "\"windowS\":3601")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(containsString("windowS")));
+        verify(shield, never()).createRule(any(), any());
+    }
+
+    @Test
     void rules_unknownEnumIs400() throws Exception {
         mvc.perform(post("/api/v1/rules").header("Authorization", bearer("root", "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON).content(RULE_JSON.replace("RPS_PER_IP", "BANANAS")))

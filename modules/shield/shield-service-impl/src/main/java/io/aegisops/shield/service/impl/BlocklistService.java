@@ -133,13 +133,15 @@ public class BlocklistService {
     /**
      * Deletes the blocks whose time is up. Meant to run on a schedule (the app decides how often).
      * Like an unblock: one audit line (actor SYSTEM), then, after the commit, one IpUnblockedEvent per block so the
-     * firewall lifts it too, and the new blocklist pushed to the engine.
+     * firewall lifts it too, and the new blocklist pushed to the engine. No event when a newer block still covers
+     * the same target (blocked again before this ran): the firewall must keep it.
      *
      * @return how many were deleted
      */
     @Transactional
     public int purgeExpired() {
-        List<BlockedIp> expired = blocks.findExpired(clock.instant());
+        Instant now = clock.instant();
+        List<BlockedIp> expired = blocks.findExpired(now);
         if (expired.isEmpty()) {
             return 0;
         }
@@ -148,8 +150,12 @@ public class BlocklistService {
                 .and("ips", String.join(",", expired.stream().map(BlockedIp::ip).distinct().toList()))
                 .json());
 
+        List<BlockedIp> active = blocks.findActive(now);
+        List<BlockedIp> lifted = expired.stream()
+                .filter(e -> active.stream().noneMatch(a -> covers(a, e)))
+                .toList();
         String traceId = traceId();
-        AfterCommit.run(() -> expired.forEach(
+        AfterCommit.run(() -> lifted.forEach(
                 b -> publish(() -> events.ipUnblocked(FirewallPayload.of(b), traceId), b)));
         engine.blocklistChanged();
         return expired.size();
@@ -186,6 +192,12 @@ public class BlocklistService {
         AfterCommit.run(() -> publish(() -> events.ipBlocked(FirewallPayload.of(saved), traceId), saved));
         engine.blocklistChanged();
         return saved;
+    }
+
+    /** Does {@code active} still block the IP wherever {@code expired} did? (no serverId = every server) */
+    private static boolean covers(BlockedIp active, BlockedIp expired) {
+        return active.ip().equals(expired.ip())
+                && (active.serverId() == null || active.serverId().equals(expired.serverId()));
     }
 
     /** Removes every active block of the IP (all servers). */

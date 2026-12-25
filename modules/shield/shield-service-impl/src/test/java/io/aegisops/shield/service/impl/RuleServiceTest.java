@@ -111,6 +111,24 @@ class RuleServiceTest {
     }
 
     @Test
+    void windowLongerThanTheEngineAccepts_isRejected_onCreateAndUpdate() {
+        ThresholdRule longest = f.shield.createRule(withWindow(3600), "alice");
+
+        assertThatThrownBy(() -> f.shield.createRule(withWindow(3601), "alice"))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("windowS");
+        assertThatThrownBy(() -> f.shield.updateRule(longest.id(), withWindow(3601), "alice"))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("windowS");
+
+        assertThat(f.shield.listRules()).containsExactly(longest);
+        verify(f.engineGateway, times(1)).syncRules(anyLong(), any());
+    }
+
+    private static RuleRequest withWindow(int windowS) {
+        return new RuleRequest(Metric.CPU_PERCENT, Operator.GT, 90, windowS, Severity.HIGH,
+                AnomalyType.CPU_SATURATION, true);
+    }
+
+    @Test
     void engineDown_doesNotUndoTheRule() {
         doThrow(new IllegalStateException("engine down")).when(f.engineGateway).syncRules(anyLong(), any());
 
