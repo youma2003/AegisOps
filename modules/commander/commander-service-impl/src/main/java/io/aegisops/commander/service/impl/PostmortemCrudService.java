@@ -18,6 +18,11 @@ class PostmortemCrudService {
         this.repository = repository;
     }
 
+    java.util.Optional<Postmortem> findByIncident(UUID incidentId) {
+        Checks.notNull(incidentId, "incidentId");
+        return repository.findByIncidentId(incidentId);
+    }
+
     /** @throws NotFoundException (404) if the report of this incident is not written yet */
     Postmortem getByIncident(UUID incidentId) {
         Checks.notNull(incidentId, "incidentId");

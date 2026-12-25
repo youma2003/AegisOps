@@ -56,6 +56,7 @@ services:
     volumes:
       - ollama:/root/.ollama
     # first time only:  docker exec -it aegisops-ollama-1 ollama pull llama3.2
+    #                   docker exec -it aegisops-ollama-1 ollama pull nomic-embed-text   (RAG embeddings)
 
   # ---------------- The 5 AegisOps services (profile "apps") ----------------
   # Inside this network the apps reach each other by service name (kafka:9092, postgres:5432, telemetry-app:9191...).
@@ -80,6 +81,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/telemetry_db
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PROBE_GRPC_ADDRESS: aegis-probe:50051
+      SPRING_PROFILES_ACTIVE: json     # JSON log lines with the traceId (application-json.properties)
     ports: ["8081:8081", "9191:9191"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -115,6 +117,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       ENGINE_GRPC_ADDR: shield-engine:8083
       SERVER_PORT: "8082"
+      SPRING_PROFILES_ACTIVE: json     # JSON log lines with the traceId (application-json.properties)
     ports: ["8082:8082", "9192:9192"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -131,11 +134,14 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/commander_db
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SERVER_PORT: "8084"
+      SPRING_PROFILES_ACTIVE: json     # JSON log lines with the traceId (application-json.properties)
       # the gRPC clients of the other two modules (Spring reads these names as aegis.telemetry.grpc.address...)
       AEGIS_TELEMETRY_GRPC_ADDRESS: telemetry-app:9191
       AEGISOPS_SHIELD_CLIENT_ADDRESS: shield-app:9192
       # $$ = a literal "$" for compose: Spring itself resolves ${AEGIS_INTERNAL_TOKEN}, which comes from ../.env
       AEGISOPS_SHIELD_CLIENT_INTERNAL_TOKEN: $${AEGIS_INTERNAL_TOKEN}
+      # the dashboard's sign-in is passed on to shield-app (it issues the JWTs; AEGIS_JWT_SECRET comes from ../.env)
+      SHIELD_HTTP_URL: http://shield-app:8082
     ports: ["8084:8084"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -143,6 +149,32 @@ services:
       telemetry-app: { condition: service_healthy }
       shield-app: { condition: service_healthy }
     healthcheck: *spring-health
+
+  # ---------------- Observability (profile "monitoring", M3) ----------------
+  #   docker compose -f deploy/docker-compose.yml --profile monitoring up -d
+  # Prometheus scrapes the apps (in compose or on the laptop); Grafana opens on the "AegisOps overview" dashboard.
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=2d"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts: ["host.docker.internal:host-gateway"]   # the apps started on the laptop (start-demo.sh)
+    ports: ["9090:9090"]
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"         # demo: dashboards readable without logging in (Viewer only)
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-locally}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/aegisops-overview.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
 
 volumes:
   pgdata: {}

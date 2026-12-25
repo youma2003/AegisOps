@@ -1,0 +1,9 @@
+# Loads every dashboard JSON of /var/lib/grafana/dashboards (deploy/grafana/dashboards) into the folder "AegisOps".
+apiVersion: 1
+providers:
+  - name: aegisops
+    folder: AegisOps
+    type: file
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,28 @@
+# Prometheus (M3, observability): scrapes the 4 JVM services every 5 s.
+# Each job lists two addresses: the service name (when the apps run in docker compose, profile "apps") and
+# host.docker.internal (when they run on the laptop, docs/demo/start-demo.sh). The one that is not running shows as
+# down: that is expected.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: telemetry-app
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["telemetry-app:8081", "host.docker.internal:8081"]
+
+  - job_name: shield-app
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["shield-app:8082", "host.docker.internal:8082"]
+
+  - job_name: commander-app
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["commander-app:8084", "host.docker.internal:8084"]
+
+  - job_name: shield-engine
+    metrics_path: /q/metrics
+    static_configs:
+      - targets: ["shield-engine:8083", "host.docker.internal:8083"]

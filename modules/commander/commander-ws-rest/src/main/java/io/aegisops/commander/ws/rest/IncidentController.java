@@ -5,10 +5,11 @@ import io.aegisops.commander.infra.Incident;
 import io.aegisops.commander.infra.IncidentStatus;
 import io.aegisops.commander.infra.RemediationStep;
 import io.aegisops.commander.service.api.CommanderModule;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,6 +25,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/incidents")
+@PreAuthorize("hasRole('VIEWER')")              // reading: VIEWER, SRE and ADMIN (role hierarchy of core-ws)
 class IncidentController {
 
     /** An incident with its plan and the AI decision ({@code decision} is null before the diagnosis). */
@@ -49,15 +51,17 @@ class IncidentController {
                 commander.getDecision(id).orElse(null));
     }
 
-    /** POST /api/v1/incidents/{id}/approve : AWAITING_APPROVAL → REMEDIATING. */
+    /** POST /api/v1/incidents/{id}/approve : AWAITING_APPROVAL → REMEDIATING. SRE only; the actor is the token's user. */
     @PostMapping("/{id}/approve")
-    Incident approve(@PathVariable("id") UUID id, @RequestHeader(value = "X-Actor", defaultValue = "sre") String actor) {
-        return commander.approve(id, actor);
+    @PreAuthorize("hasRole('SRE')")
+    Incident approve(@PathVariable("id") UUID id, Authentication caller) {
+        return commander.approve(id, caller.getName());
     }
 
-    /** POST /api/v1/incidents/{id}/reject : AWAITING_APPROVAL → ESCALATED. */
+    /** POST /api/v1/incidents/{id}/reject : AWAITING_APPROVAL → ESCALATED. SRE only. */
     @PostMapping("/{id}/reject")
-    Incident reject(@PathVariable("id") UUID id, @RequestHeader(value = "X-Actor", defaultValue = "sre") String actor) {
-        return commander.reject(id, actor);
+    @PreAuthorize("hasRole('SRE')")
+    Incident reject(@PathVariable("id") UUID id, Authentication caller) {
+        return commander.reject(id, caller.getName());
     }
 }

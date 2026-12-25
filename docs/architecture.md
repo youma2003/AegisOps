@@ -87,21 +87,22 @@ The whitepaper's own example of an extension is a language model with interchang
 project's "LLM down → rule-based fallback" requirement:
 
 ```
-extensions/llm/       llm-service-api      RemediationPlanner: plan(incident) → Plan
-drivers/llm-ollama/   LangChain4j + Ollama implementation (M3's niche technology)
-drivers/llm-rules/    rule-based runbook mapping (the fallback when the circuit breaker is open)
+extensions/llm-service-api/   RemediationPlanner: plan(PlanRequest) → Plan   (plain Java)
+drivers/llm-ollama/           LangChain4j + Ollama + RAG on pgvector + PlanGuard + circuit breaker (M3's niche technology)
+drivers/llm-rules/            rule-based runbook mapping: the fallback when the LLM is off, slow, down or wrong
 ```
 
-`commander-service-impl` depends only on the extension API, never on a driver.
+`commander-service-impl` depends only on the extension API, never on a driver (checked by ArchUnit, §6).
+Details and evaluation: [NicheIntegration-M3.md](NicheIntegration-M3.md).
 
 ## 4. Assembly layer (`apps/`): the deployable units
 
 | App | Assembles | Port |
 |---|---|---|
-| `apps/microservices/app-telemetry` | telemetry ws-rest + ws-grpc + ws-kafka + service-impl + dal-* + core | 8081 / gRPC 9191 |
-| `apps/microservices/app-shield` | shield ws-* + service-impl + dal-* + core | 8082 / gRPC 9192 |
-| `apps/microservices/app-commander` | commander ws-* + service-impl + dal-* + telemetry-service-grpc-cli + shield-service-grpc-cli + llm drivers | 8084 |
-| `apps/monolith/app-aegisops` *(bonus, W12+)* | all modules with their **local** `service-impl` | 8080 |
+| `apps/telemetry-app` | telemetry ws-rest + ws-grpc + service-impl + dal-* + core | 8081 / gRPC 9191 |
+| `apps/shield-app` | shield ws-* + service-impl + dal-* + core | 8082 / gRPC 9192 |
+| `apps/commander-app` | commander ws-rest + ws-kafka + service-impl + dal-jpa + dal-messaging + telemetry-service-grpc-cli + shield-service-grpc-cli + llm-rules + llm-ollama + core-ws | 8084 |
+| `apps/monolith/app-aegisops` *(bonus, not built)* | all modules with their **local** `service-impl` | 8080 |
 
 The bonus monolith shows the whitepaper's "M/P model": the **same code** runs as 3 services or as 1 process; only the
 assembly changes.
@@ -118,4 +119,24 @@ assembly changes.
 ## 6. Enforcement
 
 - **Compile time:** each layer is its own Maven sub-project, so a forbidden dependency is not on the classpath.
-- **Tests:** `tests/architecture-tests` with ArchUnit (as in the PetStore example), run by CI on every PR.
+- **Tests:** [`architecture-tests/`](../architecture-tests) with ArchUnit 1.5 (as in the PetStore example), part of the
+  normal build, so CI runs it on every PR. `PyramidArchitectureTest` reads the compiled classes of core, the 3 modules and
+  the LLM extension, and checks 12 rules:
+  - per module (telemetry, shield, commander): ws → service-api only; nobody calls ws, service-impl or a DAL
+    implementation; dal-api used only by service-impl and DAL implementations (layered architecture, empty layers fail);
+  - between modules: no access to another module's DAL, ws or service implementation; no cycle between modules;
+  - `core` knows no module; `infra` packages use no Spring, JPA, Kafka or gRPC; `@Entity` classes live in `dal.jpa`;
+  - the LLM: the extension API knows no driver and no LangChain4j; commander's services never use a driver directly.
+
+## 7. Observability (M3)
+
+| What | How | Where |
+|---|---|---|
+| Metrics | Micrometer in each Spring app (`/actuator/prometheus`, tag `application`), Quarkus `/q/metrics` for shield-engine | `management.*` in each `application.properties` |
+| Business metrics | `aegis_incidents_opened_total`, `aegis_incidents_closed_total{outcome}`, `aegis_incident_duration_seconds` (MTTR), `aegis_llm_plan_seconds`, `aegis_llm_fallback_total{reason}`, `aegis_llm_circuit_state` | commander `CompletionReporter`, llm-ollama `ResilientPlanner` |
+| Scraping | Prometheus every 5 s, both addresses (compose service name / `host.docker.internal`) | `deploy/prometheus/prometheus.yml` |
+| Dashboards | Grafana, provisioned (data source + "AegisOps overview": services, HTTP, incidents, MTTR, AI planner, JVM) | `deploy/grafana/` |
+| Logs | profile `json` (set by docker compose): one JSON object per line (Logstash format) with the MDC `traceId`, the same id as the `X-Trace-Id` header and the Kafka `x-trace-id` header | `application-json.properties` |
+
+Start: `docker compose -f deploy/docker-compose.yml --profile monitoring up -d` → Prometheus http://localhost:9090,
+Grafana http://localhost:3000 (anonymous read-only viewer).
