@@ -2,6 +2,7 @@
 //
 // Error contract (what telemetry-dal-grpc maps on the Java side):
 //   - RPCs answering ActionResult: a refusal is success=false, never a gRPC error;
+//   - StopChaos of an unknown chaos is a success: it is not running, which is what the caller wants;
 //   - StartChaos (answers a handle): NOT_FOUND unknown server, ALREADY_EXISTS chaos running, INVALID_ARGUMENT bad request;
 //   - GetSnapshot: NOT_FOUND unknown server.
 package api
@@ -62,7 +63,11 @@ func (p *ProbeServer) StartChaos(_ context.Context, r *aegisv1.ChaosRequest) (*a
 }
 
 func (p *ProbeServer) StopChaos(_ context.Context, h *aegisv1.ChaosHandle) (*aegisv1.ActionResult, error) {
-	if err := p.fleet.StopChaos(h.GetChaosId()); err != nil {
+	err := p.fleet.StopChaos(h.GetChaosId())
+	if errors.Is(err, fleet.ErrUnknownChaos) { // e.g. the probe or the server was restarted since
+		return result(true, h.GetChaosId()+" is not running, nothing to stop"), nil
+	}
+	if err != nil {
 		return result(false, err.Error()), nil
 	}
 	return result(true, h.GetChaosId()+" stopped"), nil

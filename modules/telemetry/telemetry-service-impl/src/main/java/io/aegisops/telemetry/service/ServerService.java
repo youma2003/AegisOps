@@ -46,23 +46,25 @@ public class ServerService {
     private final ServerStatusHistoryCrudService history;
     private final ProcessedRequestCrudService processed;
     private final ProbeGateway probe;
+    private final ChaosService chaos;
     private final Clock clock;
 
     @Autowired
     public ServerService(ServerCrudService servers, TopologyLinkCrudService links,
                          ServerStatusHistoryCrudService history, ProcessedRequestCrudService processed,
-                         ProbeGateway probe) {
-        this(servers, links, history, processed, probe, Clock.systemUTC());
+                         ProbeGateway probe, ChaosService chaos) {
+        this(servers, links, history, processed, probe, chaos, Clock.systemUTC());
     }
 
     /** For tests: a fixed clock. */
     ServerService(ServerCrudService servers, TopologyLinkCrudService links, ServerStatusHistoryCrudService history,
-                  ProcessedRequestCrudService processed, ProbeGateway probe, Clock clock) {
+                  ProcessedRequestCrudService processed, ProbeGateway probe, ChaosService chaos, Clock clock) {
         this.servers = servers;
         this.links = links;
         this.history = history;
         this.processed = processed;
         this.probe = probe;
+        this.chaos = chaos;
         this.clock = clock;
     }
 
@@ -144,13 +146,14 @@ public class ServerService {
         return outcome(result);
     }
 
-    /** DOWN then back: two history lines. An isolated server stays isolated after the restart. */
+    /** DOWN then back: two history lines. An isolated server stays isolated; a chaos running on it is over. */
     private ActionOutcome restart(Server server, RemediationCommand command) {
         ProbeResult result = probe.restartServer(server.serverKey());
         if (result.success()) {
             ServerStatus after = server.status() == ServerStatus.ISOLATED ? ServerStatus.ISOLATED : ServerStatus.UP;
             Server down = changeStatus(server, ServerStatus.DOWN, command);
             changeStatus(down, after, command);
+            chaos.serverRestarted(server);
         }
         return outcome(result);
     }

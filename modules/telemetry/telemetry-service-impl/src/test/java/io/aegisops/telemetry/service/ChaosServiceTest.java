@@ -151,11 +151,35 @@ class ChaosServiceTest {
         when(servers.getByKey("web-01")).thenReturn(web);
         when(scenarios.findByTargetServerId(web.id())).thenReturn(List.of(ddos));
         when(runs.findActiveByScenarioId(ddos.id())).thenReturn(Optional.of(running));
-        when(probe.stopChaos("c-91")).thenReturn(new ProbeResult(false, "unknown chaos c-91", UUID.randomUUID()));
+        when(probe.stopChaos("c-91")).thenReturn(new ProbeResult(false, "refused", UUID.randomUUID()));
 
         assertThat(service.stopChaos("web-01").success()).isFalse();
         verify(runs, never()).update(any());
         verifyNoInteractions(events);
+    }
+
+    @Test
+    void serverRestarted_endsTheRun_publishesChaosStopped_withoutCallingTheProbe() {
+        ChaosRun running = ChaosRun.started(ddos.id(), "c-91", "alice", NOW.minusSeconds(30));
+        when(scenarios.findByTargetServerId(web.id())).thenReturn(List.of(ddos));
+        when(runs.findActiveByScenarioId(ddos.id())).thenReturn(Optional.of(running));
+
+        service.serverRestarted(web);
+
+        verify(runs).update(running.end(ChaosRunStatus.STOPPED, NOW));
+        verify(events).chaosStopped(any());
+        verifyNoInteractions(probe);
+    }
+
+    @Test
+    void serverRestarted_noChaosRunning_doesNothing() {
+        when(scenarios.findByTargetServerId(web.id())).thenReturn(List.of(ddos));
+        when(runs.findActiveByScenarioId(ddos.id())).thenReturn(Optional.empty());
+
+        service.serverRestarted(web);
+
+        verify(runs, never()).update(any());
+        verifyNoInteractions(probe, events);
     }
 
     private void givenScenarioAndTarget() {

@@ -90,6 +90,7 @@ type Fleet struct {
 	servers map[string]*Server
 	chaos   map[string]*Chaos               // by chaos id
 	blocks  map[string]map[string]time.Time // server id ("" = every server) → ip → expiry (zero = permanent)
+	run     string                          // random, new at each start of the probe: makes the chaos ids unique across restarts
 	nextID  int
 	now     func() time.Time
 	rnd     *rand.Rand
@@ -100,6 +101,7 @@ func New() *Fleet {
 		servers: map[string]*Server{},
 		chaos:   map[string]*Chaos{},
 		blocks:  map[string]map[string]time.Time{},
+		run:     fmt.Sprintf("%08x", rand.Uint32()),
 		nextID:  1,
 		now:     time.Now,
 		rnd:     rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())),
@@ -132,7 +134,7 @@ func (f *Fleet) Deregister(serverID string) error {
 	return nil
 }
 
-// StartChaos starts a chaos on a server and returns its id (c-1, c-2...). At most one chaos per server.
+// StartChaos starts a chaos on a server and returns its id (c-<run>-1, c-<run>-2...). At most one chaos per server.
 func (f *Fleet) StartChaos(c Chaos, durationS int) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -148,7 +150,7 @@ func (f *Fleet) StartChaos(c Chaos, durationS int) (string, error) {
 	if active := f.activeOn(c.ServerID); active != nil {
 		return "", fmt.Errorf("%w: %s (%s)", ErrChaosRunning, c.ServerID, active.ID)
 	}
-	c.ID = fmt.Sprintf("c-%d", f.nextID)
+	c.ID = fmt.Sprintf("c-%s-%d", f.run, f.nextID)
 	f.nextID++
 	c.StartedAt = f.now()
 	if durationS > 0 {

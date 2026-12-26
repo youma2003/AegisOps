@@ -197,3 +197,15 @@ func TestBlockIP_expires_andAnAlreadyExpiredBlockIsIgnored(t *testing.T) {
 		t.Error("10.0.0.15 still blocked after its expiry")
 	}
 }
+
+// telemetry keeps the ids in its database: a restarted probe must not give an old id to a new chaos.
+func TestChaosIDs_areNotReusedByARestartedProbe(t *testing.T) {
+	before, _ := newFleet(t)
+	after, _ := newFleet(t)
+	oldID, _ := before.StartChaos(ddos, 0)
+	newID, _ := after.StartChaos(ddos, 0)
+
+	if oldID == newID {
+		t.Errorf("both probes answered %s", oldID)
+	}
+}

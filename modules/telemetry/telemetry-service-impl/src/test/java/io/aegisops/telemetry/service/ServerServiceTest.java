@@ -53,12 +53,13 @@ class ServerServiceTest {
     @Mock ServerStatusHistoryCrudService history;
     @Mock ProcessedRequestCrudService processed;
     @Mock ProbeGateway probe;
+    @Mock ChaosService chaos;
 
     ServerService service;
 
     @BeforeEach
     void setUp() {
-        service = new ServerService(servers, links, history, processed, probe, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new ServerService(servers, links, history, processed, probe, chaos, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -167,6 +168,28 @@ class ServerServiceTest {
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(ServerStatus.DEGRADED, ServerStatus.DOWN),
                         org.assertj.core.groups.Tuple.tuple(ServerStatus.DOWN, ServerStatus.UP));
+    }
+
+    @Test
+    void restart_endsTheChaosOfTheServer() {
+        Server web = server("web-01", ServerStatus.ISOLATED);
+        when(processed.findByKey("inc-2")).thenReturn(Optional.empty());
+        when(servers.getByKey("web-01")).thenReturn(web);
+        when(probe.restartServer("web-01")).thenReturn(new ProbeResult(true, "restarted", UUID.randomUUID()));
+
+        service.restart(command("inc-2"));
+
+        verify(chaos).serverRestarted(web);
+    }
+
+    @Test
+    void restart_probeRefuses_theChaosIsLeftAsItIs() {
+        when(processed.findByKey("inc-2")).thenReturn(Optional.empty());
+        when(servers.getByKey("web-01")).thenReturn(server("web-01", ServerStatus.UP));
+        when(probe.restartServer("web-01")).thenReturn(new ProbeResult(false, "refused", UUID.randomUUID()));
+
+        assertThat(service.restart(command("inc-2")).success()).isFalse();
+        verifyNoInteractions(chaos);
     }
 
     @Test
