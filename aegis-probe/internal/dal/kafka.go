@@ -70,7 +70,8 @@ func NewPublisher(brokers []string, log *slog.Logger) *Publisher {
 		log: log,
 		writer: &kafka.Writer{
 			Addr:                   kafka.TCP(brokers...),
-			Balancer:               &kafka.Hash{}, // same server id → same partition → ordered per server
+			Balancer:               &kafka.Hash{},    // same server id → same partition → ordered per server
+			RequiredAcks:           kafka.RequireAll, // contract; kafka-go's default is no acknowledgement at all
 			Async:                  true,
 			BatchTimeout:           50 * time.Millisecond,
 			AllowAutoTopicCreation: true,
