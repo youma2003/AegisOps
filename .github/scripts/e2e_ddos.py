@@ -11,7 +11,7 @@ Talks only to Nginx (http://localhost by default) and uses the apps' public REST
   6. a killed telemetry replica does not stop the API (Nginx uses the other one; only the request in flight
      at the crash may fail)
 
-Settings (environment): AEGIS_URL (default http://localhost), TELEMETRY_API_KEY (default local-demo-key),
+Settings (environment): AEGIS_URL (default http://localhost),
 AEGIS_ADMIN_USERNAME / AEGIS_ADMIN_PASSWORD (shield's admin, as in .env), COMPOSE_PROJECT (default aegisops).
 Exit code 0 = every step passed; 1 = the first failed step, with what was seen.
 """
@@ -26,7 +26,6 @@ import urllib.request
 from datetime import datetime
 
 BASE = os.environ.get("AEGIS_URL", "http://localhost").rstrip("/")
-API_KEY = os.environ.get("TELEMETRY_API_KEY", "local-demo-key")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "aegisops")
 SERVER = "web-01"
 SCENARIO = "DDoS on web-01"
@@ -67,29 +66,30 @@ def wait_for(what, check, timeout_s, every_s=2):
     raise StepFailed(f"{what}: not reached within {timeout_s}s (last seen: {last!r})")
 
 
-TELEMETRY = {"X-API-Key": API_KEY}
+AUTH = {}      # Authorization header with shield's token, filled by step 1: the 3 apps accept it (core-ws JWT)
 
 
 def metrics():
-    status, m = call("GET", f"/telemetry/api/v1/servers/{SERVER}/metrics", headers=TELEMETRY)
+    status, m = call("GET", f"/telemetry/api/v1/servers/{SERVER}/metrics", headers=AUTH)
     return m if status == 200 else None
 
 
 def step1_apps_up():
     def all_up():
         codes = {
-            "telemetry": call("GET", "/telemetry/api/v1/servers", headers=TELEMETRY)[0],
-            "shield": call("GET", "/shield/api/v1/rules")[0],          # 401 = up, and secured
-            "commander": call("GET", "/commander/api/v1/incidents")[0],   # 401 = up, and secured (core-ws JWT)
+            "telemetry": call("GET", "/telemetry/api/v1/servers")[0],      # 401 = up, and secured (core-ws JWT)
+            "shield": call("GET", "/shield/api/v1/rules")[0],
+            "commander": call("GET", "/commander/api/v1/incidents")[0],
         }
-        return codes if codes == {"telemetry": 200, "shield": 401, "commander": 401} else False
-    wait_for("telemetry 200, shield 401 and commander 401 (secured) through Nginx", all_up, 240, 3)
+        return codes if codes == {"telemetry": 401, "shield": 401, "commander": 401} else False
+    wait_for("the 3 apps up and secured (401 without a token) through Nginx", all_up, 240, 3)
+    AUTH.update(shield_token())
     wait_for(f"live metrics of {SERVER} (telemetry registered the fleet on the probe)", metrics, 90)
     log(f"✔ 1. the 3 apps answer through Nginx; {SERVER} sends metrics")
 
 
 def step2_ddos():
-    status, run = call("POST", "/telemetry/api/v1/chaos/runs", {"scenarioName": SCENARIO}, TELEMETRY)
+    status, run = call("POST", "/telemetry/api/v1/chaos/runs", {"scenarioName": SCENARIO}, AUTH)
     if status != 201:
         raise StepFailed(f"start '{SCENARIO}': HTTP {status}, want 201")
     m = wait_for(f"{SERVER} DEGRADED", lambda: (m := metrics()) and m["status"] == "DEGRADED" and m, 30)
@@ -147,7 +147,7 @@ def step5_block(auth, attackers):
 def step6_kill_replica():
     name = f"{PROJECT}-telemetry-app-1"
     subprocess.run(["docker", "kill", name], check=True, capture_output=True)
-    codes = [call("GET", "/telemetry/api/v1/servers", headers=TELEMETRY)[0] for _ in range(10)]
+    codes = [call("GET", "/telemetry/api/v1/servers", headers=AUTH)[0] for _ in range(10)]
     subprocess.run(["docker", "start", name], check=True, capture_output=True)
     # The request in flight at the moment of the crash may fail once (seen: 1 kill in 9 gave one 504 after Nginx's
     # 2 s connect timeout to the dead replica). Every request after it must be answered by the other replica.
@@ -159,7 +159,7 @@ def step6_kill_replica():
 
 
 def cleanup(auth, attackers):
-    call("POST", f"/telemetry/api/v1/servers/{SERVER}/chaos/stop", headers=TELEMETRY)
+    call("POST", f"/telemetry/api/v1/servers/{SERVER}/chaos/stop", headers=AUTH)
     for ip in attackers:
         call("DELETE", f"/shield/api/v1/blocklist/{ip}", headers=auth)
 
@@ -169,12 +169,12 @@ def main():
     auth, attackers = None, []
     try:
         step1_apps_up()
-        status, scenarios = call("GET", "/telemetry/api/v1/chaos/scenarios", headers=TELEMETRY)
+        auth = AUTH
+        status, scenarios = call("GET", "/telemetry/api/v1/chaos/scenarios", headers=AUTH)
         scenario = next((s for s in scenarios or [] if s["name"] == SCENARIO), None)
         if not scenario:
             raise StepFailed(f"scenario '{SCENARIO}' not found (HTTP {status})")
         attackers = scenario["attackerIps"]
-        auth = shield_token()
         for ip in attackers:                       # a previous run may have left them blocked
             call("DELETE", f"/shield/api/v1/blocklist/{ip}", headers=auth)
         started_at = step2_ddos()
