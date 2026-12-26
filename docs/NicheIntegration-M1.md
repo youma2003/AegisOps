@@ -87,7 +87,8 @@ Stopping is clean: SIGTERM cancels one `context`, the loops end, gRPC finishes t
 - A server becomes `DEGRADED` above 90 % CPU, 90 % memory, 1000 ms latency or 10 % errors.
 - **Blocking works in proportion:** with one attacker out of two blocked, half of the DDoS effect remains; with both
   blocked, the server is normal again, even though the chaos is still running.
-- One chaos at a time per server. A restart puts the server DOWN for 3 s and clears its chaos.
+- One chaos at a time per server. A restart puts the server DOWN for 3 s and clears its chaos. If the
+  server is isolated, it stays ISOLATED instead: a planned repair must not raise a false "server down" alert.
 - An isolated server receives no traffic.
 
 ### 4.3 gRPC: errors are part of the contract
@@ -173,7 +174,7 @@ second language costs the deployment almost nothing.
 
 | Test | What it proves | Needs |
 |---|---|---|
-| `fleet_test.go` (11) | DDoS above the detection threshold and only on its target, one chaos per server, stop, expiry, isolation, restart, blocking (one server, all servers, expiry, unblock), chaos ids not reused | nothing |
+| `fleet_test.go` (12) | DDoS above the detection threshold and only on its target, one chaos per server, stop, expiry, isolation, restart, blocking (one server, all servers, expiry, unblock), chaos ids not reused | nothing |
 | `firewall_test.go` (5) | block and unblock commands, permanent blocks, other events ignored, bad messages change nothing | nothing |
 | `kafka_test.go` (1) | the publisher waits for Kafka's confirmation | nothing |
 | `grpc_test.go` (1) | stopping an unknown chaos is a success | nothing |
@@ -182,7 +183,7 @@ second language costs the deployment almost nothing.
 | `e2e_ddos.py` (CI) | the DDoS on the full Docker stack: detected, one incident, blocked, back to normal | Docker |
 
 CI runs `go vet` and `go test -race`: the **race detector** reports unprotected access to shared memory in the code the
-tests execute. Coverage: `fleet` 80.5 %, `api` 27.5 %, `dal` 5.6 %.
+tests execute. Coverage: `fleet` 81.1 %, `api` 27.5 %, `dal` 5.6 %.
 
 ## 9. Limits (said honestly)
 

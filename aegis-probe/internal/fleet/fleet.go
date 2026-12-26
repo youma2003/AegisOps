@@ -363,11 +363,11 @@ func (f *Fleet) metric(s *Server, now time.Time) Metric {
 	}
 
 	switch {
-	case now.Before(s.DownUntil):
-		return down(m)
-	case s.Isolated:
+	case s.Isolated: // first: restarting an isolated server is a planned repair, not a failure to alert on
 		m.Status, m.LatencyMs, m.ErrorRate = StatusIsolated, 0, 0
 		return clamp(m)
+	case now.Before(s.DownUntil):
+		return down(m)
 	}
 
 	if c := f.activeOn(s.ID); c != nil {

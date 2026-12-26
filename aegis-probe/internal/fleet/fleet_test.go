@@ -122,6 +122,22 @@ func TestRestart_downForAFewSeconds_thenUp(t *testing.T) {
 	}
 }
 
+// A repair restarts an isolated server on purpose: DOWN would raise a false SERVER_DOWN alert in shield-engine.
+func TestRestart_ofAnIsolatedServer_staysIsolated_butACrashedOneIsDown(t *testing.T) {
+	f, _ := newFleet(t)
+	_ = f.SetIsolation("db-01", true)
+	_ = f.Restart("db-01")
+	if m, _ := f.Snapshot("db-01"); m.Status != StatusIsolated {
+		t.Errorf("isolated and restarting: status = %s, want ISOLATED", m.Status)
+	}
+	if _, err := f.StartChaos(Chaos{ServerID: "web-01", Type: Crash, Intensity: 1}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := f.Snapshot("web-01"); m.Status != StatusDown {
+		t.Errorf("crashed: status = %s, want DOWN", m.Status)
+	}
+}
+
 func TestBlockIP_dropsTheAttackersTraffic_andAllBlockedBringsTheServerBackUp(t *testing.T) {
 	f, _ := newFleet(t)
 	if _, err := f.StartChaos(ddos, 0); err != nil {
