@@ -28,5 +28,8 @@ INSERT INTO chaos_scenario (id, name, type, intensity, duration_s, target_server
     ('00000000-0000-4000-8000-000000000202', 'CPU spike on db-01', 'CPU_SPIKE', 0.7, 0,
         '00000000-0000-4000-8000-000000000004', '{}', now(), now()),
     ('00000000-0000-4000-8000-000000000203', 'Latency on web-02', 'LATENCY_INJECTION', 0.5, 0,
-        '00000000-0000-4000-8000-000000000003', '{}', now(), now())
+        '00000000-0000-4000-8000-000000000003', '{}', now(), now()),
+    -- +0.5 % of memory per second (30 points per minute; shield's rule: more than 10)
+    ('00000000-0000-4000-8000-000000000204', 'Memory leak on db-01', 'MEMORY_LEAK', 0.5, 0,
+        '00000000-0000-4000-8000-000000000004', '{}', now(), now())
 ON CONFLICT DO NOTHING;
