@@ -67,6 +67,13 @@ The 3 Spring apps expose `/actuator/prometheus` (open, not routed by Nginx), shi
 module because a rule between modules needs all of them on the classpath. It is part of the normal reactor, so the
 existing CI job runs it.
 
+## D10 — Telemetry's REST API behind core-ws JWT (2026-12-26, M1)
+
+Telemetry now uses the same `core-ws` security as shield and commander (contracts, section 10): same `AEGIS_JWT_SECRET`
+and issuer. VIEWER reads, SRE isolates / reintegrates / restarts a server, ADMIN starts and stops chaos; `startedBy` is
+the token's user. `X-API-Key` remains only for `/api/v1/probe/**` (reserved for the probe, no endpoint yet). gRPC for
+commander is unchanged (`x-internal-token`).
+
 ## Open questions for the teacher (week 0)
 
 - [ ] NAF / Nuts: packaging only, or also the Nuts Application Framework APIs?

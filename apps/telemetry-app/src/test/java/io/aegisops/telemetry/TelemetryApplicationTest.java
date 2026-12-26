@@ -33,7 +33,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(properties = {
         "aegis.probe.sync-initial-delay-ms=600000",
         "aegis.grpc.port=0",                       // any free port: never clashes with a running telemetry-app
-        "aegis.grpc.internal-token=test-token"})
+        "aegis.grpc.internal-token=test-token",
+        "aegisops.security.jwt.secret=a-test-secret-that-is-at-least-32-bytes-long"})
 @Testcontainers
 class TelemetryApplicationTest {
 

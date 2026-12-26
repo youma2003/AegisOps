@@ -1,10 +1,12 @@
 package io.aegisops.telemetry.ws.rest;
 
+import io.aegisops.core.infra.Checks;
 import io.aegisops.telemetry.api.ActionOutcome;
 import io.aegisops.telemetry.api.RemediationCommand;
 import io.aegisops.telemetry.api.ServerView;
 import io.aegisops.telemetry.api.TelemetryModule;
 import io.aegisops.telemetry.infra.MetricSample;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +25,7 @@ import java.util.function.Function;
  */
 @RestController
 @RequestMapping("/api/v1/servers")
+@PreAuthorize("hasRole('VIEWER')")              // reading: VIEWER, SRE and ADMIN (role hierarchy of core-ws)
 public class ServerController {
 
     /** Same header name as most public APIs; commander's gRPC carries the key in the message instead. */
@@ -50,31 +53,36 @@ public class ServerController {
     }
 
     @PostMapping("/{serverKey}/isolate")
+    @PreAuthorize("hasRole('SRE')")
     public ActionOutcome isolate(@PathVariable("serverKey") String serverKey, @RequestBody RemediationRequest body,
-                                 @RequestHeader(IDEMPOTENCY_KEY) String idempotencyKey) {
+                                 @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey) {
         return remediate(serverKey, body, idempotencyKey, telemetry::isolateServer);
     }
 
     @PostMapping("/{serverKey}/reintegrate")
+    @PreAuthorize("hasRole('SRE')")
     public ActionOutcome reintegrate(@PathVariable("serverKey") String serverKey, @RequestBody RemediationRequest body,
-                                     @RequestHeader(IDEMPOTENCY_KEY) String idempotencyKey) {
+                                     @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey) {
         return remediate(serverKey, body, idempotencyKey, telemetry::reintegrateServer);
     }
 
     @PostMapping("/{serverKey}/restart")
+    @PreAuthorize("hasRole('SRE')")
     public ActionOutcome restart(@PathVariable("serverKey") String serverKey, @RequestBody RemediationRequest body,
-                                 @RequestHeader(IDEMPOTENCY_KEY) String idempotencyKey) {
+                                 @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey) {
         return remediate(serverKey, body, idempotencyKey, telemetry::restartServer);
     }
 
-    /** Idempotent by nature: nothing running is a success. */
+    /** ADMIN only, like starting one. Idempotent by nature: nothing running is a success. */
     @PostMapping("/{serverKey}/chaos/stop")
+    @PreAuthorize("hasRole('ADMIN')")
     public ActionOutcome stopChaos(@PathVariable("serverKey") String serverKey) {
         return telemetry.stopChaos(serverKey);
     }
 
     private static ActionOutcome remediate(String serverKey, RemediationRequest body, String idempotencyKey,
                                            Function<RemediationCommand, ActionOutcome> action) {
+        Checks.notBlank(idempotencyKey, "Header " + IDEMPOTENCY_KEY);          // 400, core-ws has no rule for a missing header
         return action.apply(new RemediationCommand(serverKey, body.incidentId(), body.reason(), idempotencyKey));
     }
 

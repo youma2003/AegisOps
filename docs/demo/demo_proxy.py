@@ -1,8 +1,8 @@
 """
 AegisOps live demo dashboard: serves dashboard.html and forwards its API calls (same origin, so no CORS needed).
 
-    /telemetry/api/v1/...  ->  telemetry-app  (default http://localhost:8081), adds X-API-Key
-    /commander/api/v1/...  ->  commander-app  (default http://localhost:8084), with the same shield JWT (commander checks it)
+    /telemetry/api/v1/...  ->  telemetry-app  (default http://localhost:8081), with the shield JWT
+    /commander/api/v1/...  ->  commander-app  (default http://localhost:8084), with the same shield JWT
     /shield/api/v1/...     ->  shield-app     (default http://localhost:8082), logs in and adds the JWT;
                                only the reads the page needs + unblocking an IP (the demo's reset)
 
@@ -10,10 +10,9 @@ Demo tool only, not part of the pyramid. Python 3 standard library, nothing to i
 
     python docs/demo/demo_proxy.py          then open http://localhost:8090
 
-Environment (all optional): TELEMETRY_URL, COMMANDER_URL, SHIELD_URL, DASHBOARD_API_KEY (default local-demo-key),
-AEGIS_ADMIN_USERNAME (admin) + AEGIS_ADMIN_PASSWORD (the same as shield-app's; without it the shield panels stay empty),
-DEMO_PORT (8090).
-Listens on 127.0.0.1 only: the API key and the shield token it adds must never be reachable from another machine.
+Environment (all optional): TELEMETRY_URL, COMMANDER_URL, SHIELD_URL, AEGIS_ADMIN_USERNAME (admin),
+DEMO_PORT (8090). Required: AEGIS_ADMIN_PASSWORD (the same as shield-app's; without it every panel stays empty).
+Listens on 127.0.0.1 only: the shield token it adds must never be reachable from another machine.
 """
 import json
 import os
@@ -56,7 +55,6 @@ def shield_token(refresh=False):
         return _token["value"]
 
 
-API_KEY = os.environ.get("DASHBOARD_API_KEY", "local-demo-key")
 PORT = int(os.environ.get("DEMO_PORT", "8090"))
 
 
@@ -94,16 +92,13 @@ class Handler(BaseHTTPRequestHandler):
         for h in ("Idempotency-Key", "X-Actor"):
             if self.headers.get(h):
                 req.add_header(h, self.headers[h])
-        if prefix == "/telemetry":
-            req.add_header("X-API-Key", API_KEY)
         try:
-            # shield signs the token; commander checks the same token (core-ws), so one login serves both
-            if prefix in ("/shield", "/commander"):
-                req.add_header("Authorization", "Bearer " + shield_token())
+            # shield signs the token; telemetry and commander check the same token (core-ws), so one login serves all
+            req.add_header("Authorization", "Bearer " + shield_token())
             try:
                 resp = urllib.request.urlopen(req, timeout=5)
             except urllib.error.HTTPError as e:
-                if prefix not in ("/shield", "/commander") or e.code != 401:
+                if e.code != 401:
                     raise
                 req.add_header("Authorization", "Bearer " + shield_token(refresh=True))
                 resp = urllib.request.urlopen(req, timeout=5)
@@ -133,5 +128,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"AegisOps demo dashboard on http://localhost:{PORT}  "
           f"(telemetry {UPSTREAMS['/telemetry']}, shield {UPSTREAMS['/shield']}, commander {UPSTREAMS['/commander']})"
-          + ("" if SHIELD_PASSWORD else "  [AEGIS_ADMIN_PASSWORD not set: shield panels disabled]"))
+          + ("" if SHIELD_PASSWORD else "  [AEGIS_ADMIN_PASSWORD not set: the apps will refuse every call]"))
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

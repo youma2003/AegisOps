@@ -13,7 +13,8 @@
     <packaging>jar</packaging>
     <name>telemetry-ws-rest</name>
 
-    <!-- TIER 1 (Presentation): REST under /api/v1, X-API-Key filter, problem+json errors.
+    <!-- TIER 1 (Presentation): REST under /api/v1. JWT security, roles, trace ids and problem+json errors
+         come from core-ws, like in the other two apps; X-API-Key only protects /api/v1/probe/**.
          Depends ONLY on the facade (telemetry-service-api): never on service-impl or a DAL. -->
     <dependencies>
         <dependency>
@@ -25,10 +26,21 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
+        <!-- Shared HTTP door of the 3 apps (M2): JWT security (roles VIEWER < SRE < ADMIN), trace ids, problem+json errors -->
+        <dependency>
+            <groupId>io.aegisops</groupId>
+            <artifactId>core-ws</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
