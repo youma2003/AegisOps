@@ -104,6 +104,8 @@ Stopping is clean: SIGTERM cancels one `context`, the loops end, gRPC finishes t
 
 - The key is the server id, so all messages of one server go to the same partition **in order**.
 - Each message uses the team's common envelope, with a `traceId` also copied in the `x-trace-id` header.
+- The writer waits for Kafka's confirmation (`acks=all`, as in the contract) and retries up to 10 times. It is set
+  explicitly, because `kafka-go` waits for no confirmation by default.
 - Writing is asynchronous: with Kafka down, the simulation and gRPC go on, and errors are logged.
 - A bad firewall command is logged and skipped; it never stops the consumer.
 
@@ -173,25 +175,26 @@ second language costs the deployment almost nothing.
 |---|---|---|
 | `fleet_test.go` (11) | DDoS above the detection threshold and only on its target, one chaos per server, stop, expiry, isolation, restart, blocking (one server, all servers, expiry, unblock), chaos ids not reused | nothing |
 | `firewall_test.go` (5) | block and unblock commands, permanent blocks, other events ignored, bad messages change nothing | nothing |
+| `kafka_test.go` (1) | the publisher waits for Kafka's confirmation | nothing |
 | `grpc_test.go` (1) | stopping an unknown chaos is a success | nothing |
 | `GrpcProbeGatewayTest` (8, Java) | the mapping of requests and errors, probe down and deadline → 503 | nothing (gRPC in the test) |
 | `RestartEndsChaosTest` (Java) | after a server restart, telemetry's stored chaos is closed too | Docker (Testcontainers) |
 | `e2e_ddos.py` (CI) | the DDoS on the full Docker stack: detected, one incident, blocked, back to normal | Docker |
 
 CI runs `go vet` and `go test -race`: the **race detector** reports unprotected access to shared memory in the code the
-tests execute. Coverage: `fleet` 80.5 %, `api` 27.5 %, `dal` 0 %.
+tests execute. Coverage: `fleet` 80.5 %, `api` 27.5 %, `dal` 5.6 %.
 
 ## 9. Limits (said honestly)
 
 - **It is a simulation.** No real packet is sent; the numbers come from formulas chosen to look realistic.
-- **Metrics can be lost.** The contract asks for `acks=all`, but the publisher does not set it, and `kafka-go` then
-  waits for no acknowledgement. A lost sample is replaced 500 ms later, but this does not follow the contract yet.
+- **No idempotent producer:** the contract asks for one, but the probe does not have it, so a retry can send a sample
+  twice. shield-engine then counts its requests and its seconds twice, so the average rate does not double.
 - **No circuit breaker or retry on the Java side**, although the contract planned both for the calls to Go. A deadline of 3 s
   protects the callers, and the registration of the fleet is repeated every 30 s.
 - **One replica only**, because the state is in memory.
 - **No authentication on gRPC**, and no TLS: the probe must stay on a private network.
 - **No Prometheus `/metrics`** on the probe, although the contract planned it.
-- **The Kafka publisher and most gRPC methods have no Go unit test.** Only the Java tests (against a fake probe) and the
+- **The messages sent to Kafka and most gRPC methods have no Go unit test.** Only the Java tests (against a fake probe) and the
   end-to-end run cover that part.
 - **A chaos with a duration ends in the probe without telling telemetry.** The demo scenarios therefore run until they
   are stopped.
