@@ -102,15 +102,25 @@ public class ChaosService {
         if (active.isEmpty()) {
             return new ActionOutcome(true, "No chaos running on " + serverKey + ", nothing to do", UUID.randomUUID());
         }
-        ChaosScenario scenario = active.get().scenario();
-        ChaosRun run = active.get().run();
-        ProbeResult result = probe.stopChaos(run.chaosId());
+        ProbeResult result = probe.stopChaos(active.get().run().chaosId());
         if (result.success()) {
-            ChaosRun stopped = run.end(ChaosRunStatus.STOPPED, clock.instant());
-            runs.update(stopped);
-            events.chaosStopped(payload(scenario, server, stopped));
+            markStopped(server, active.get());
         }
         return new ActionOutcome(result.success(), result.message(), result.actionId());
+    }
+
+    /**
+     * Called when the server was restarted: the probe cleared its chaos (a fresh process), so the stored run ends too.
+     * Without this it would stay RUNNING and block every later chaos on the server. The probe is not called.
+     */
+    public void serverRestarted(Server server) {
+        activeChaosOn(server).ifPresent(active -> markStopped(server, active));
+    }
+
+    private void markStopped(Server server, ActiveChaos active) {
+        ChaosRun stopped = active.run().end(ChaosRunStatus.STOPPED, clock.instant());
+        runs.update(stopped);
+        events.chaosStopped(payload(active.scenario(), server, stopped));
     }
 
     /** The RUNNING run among the scenarios that target this server, if any. */
